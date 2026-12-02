@@ -167,8 +167,19 @@ var DEFAULTS = [
 ];
 
 var ICON = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M3 10v4h4l5 4V6L7 10H3zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z'/></svg>";
-var KEY = "suz-yodlash-v1";
-var S = { known: [], unknown: [], autospeak: true, cur: "all", sections: [ { id: "listening", name: "Listening" }, { id: "reading", name: "Reading" }, { id: "lt2s3", name: "Listening test 2 section 3" } ] };
+var KEY = "suz-yodlash-v2";
+var S = {
+  known: [],
+  unknown: [],
+  autospeak: true,
+  cur: "all",
+  sections: [
+    { id: "listening", name: "Listening" },
+    { id: "reading", name: "Reading" },
+    { id: "lt2s3", name: "Listening test 2 section 3" },
+    { id: "lt2s4", name: "listening test 2 section 4" }
+  ]
+};
 var WORDS = [];
 var savedWords = null, oldCustom = [];
 
@@ -183,8 +194,14 @@ try {
     if (Array.isArray(p.known)) S.known = p.known;
     if (Array.isArray(p.unknown)) S.unknown = p.unknown;
     if (typeof p.autospeak === "boolean") S.autospeak = p.autospeak;
-    if (Array.isArray(p.sections)) S.sections = p.sections.filter(function (s) { return s && typeof s.id === "string" && typeof s.name === "string" && s.name.trim() !== ""; });
     if (typeof p.cur === "string") S.cur = p.cur;
+    if (Array.isArray(p.sections)) {
+      var parsedSecs = p.sections.filter(function (s) { return s && typeof s.id === "string" && typeof s.name === "string" && s.name.trim() !== ""; });
+      S.sections.forEach(function (defSec) {
+        if (!parsedSecs.some(function (x) { return x.id === defSec.id; })) parsedSecs.push(defSec);
+      });
+      S.sections = parsedSecs;
+    }
     if (Array.isArray(p.words)) savedWords = p.words;
     if (Array.isArray(p.custom)) oldCustom = p.custom;
   }
@@ -203,8 +220,7 @@ if (savedWords) {
     if (!WORDS.some(function (x) { return x.en.toLowerCase() === k; })) WORDS.push({ en: w.en, uz: w.uz, sec: "" });
   });
 }
-WORDS.forEach(function (w) { if (w.sec && !secById(w.sec)) w.sec = ""; });
-if (S.cur !== "all" && !secById(S.cur)) S.cur = "all";
+
 var LT2S3_WORDS = [
   ["consult", "maslahatlashmoq; murojaat qilmoq, ko'rib chiqmoq"],
   ["presentation", "taqdimot, chiqish; namoyish etish"],
@@ -294,19 +310,27 @@ var LT2S4_WORDS = [
   ["treatments", "davolash usullari, muolajalar; munosabat, ishlov berish"]
 ];
 
-LT2S3_WORDS.forEach(function (w) {
-  var k = w[0].toLowerCase();
-  if (!WORDS.some(function (x) { return x.en.toLowerCase() === k; })) {
-    WORDS.push({ en: w[0], uz: w[1], sec: "lt2s3" });
-  }
-});
+function upsertSectionWords(list, secId) {
+  list.forEach(function (w) {
+    var k = w[0].toLowerCase();
+    var ex = null;
+    for (var i = 0; i < WORDS.length; i++) {
+      if (WORDS[i].en.toLowerCase() === k) { ex = WORDS[i]; break; }
+    }
+    if (ex) {
+      ex.uz = w[1];
+      if (!ex.sec || ex.sec === "reading") ex.sec = secId;
+    } else {
+      WORDS.push({ en: w[0], uz: w[1], sec: secId });
+    }
+  });
+}
 
-LT2S4_WORDS.forEach(function (w) {
-  var k = w[0].toLowerCase();
-  if (!WORDS.some(function (x) { return x.en.toLowerCase() === k; })) {
-    WORDS.push({ en: w[0], uz: w[1], sec: "lt2s4" });
-  }
-});
+upsertSectionWords(LT2S3_WORDS, "lt2s3");
+upsertSectionWords(LT2S4_WORDS, "lt2s4");
+
+WORDS.forEach(function (w) { if (w.sec && !secById(w.sec)) w.sec = ""; });
+if (S.cur !== "all" && !secById(S.cur)) S.cur = "all";
 
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify({ known: S.known, unknown: S.unknown, autospeak: S.autospeak, cur: S.cur, sections: S.sections, words: WORDS })); } catch (e) {}
