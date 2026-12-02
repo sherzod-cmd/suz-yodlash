@@ -168,7 +168,7 @@ var DEFAULTS = [
 
 var ICON = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M3 10v4h4l5 4V6L7 10H3zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z'/></svg>";
 var KEY = "suz-yodlash-v1";
-var S = { known: [], unknown: [], autospeak: true, cur: "all", sections: [ { id: "listening", name: "Listening" }, { id: "reading", name: "Reading" } ] };
+var S = { known: [], unknown: [], autospeak: true, cur: "all", sections: [ { id: "listening", name: "Listening" }, { id: "reading", name: "Reading" }, { id: "lt2s3", name: "Listening test 2 section 3" } ] };
 var WORDS = [];
 var savedWords = null, oldCustom = [];
 
@@ -205,6 +205,108 @@ if (savedWords) {
 }
 WORDS.forEach(function (w) { if (w.sec && !secById(w.sec)) w.sec = ""; });
 if (S.cur !== "all" && !secById(S.cur)) S.cur = "all";
+var LT2S3_WORDS = [
+  ["consult", "maslahatlashmoq; murojaat qilmoq, ko'rib chiqmoq"],
+  ["presentation", "taqdimot, chiqish; namoyish etish"],
+  ["nanotechnology", "nanotexnologiya (o'ta kichik zarrachalar texnologiyasi)"],
+  ["struggling", "qiynalayotgan, kurashayotgan; qiynalib harakat qilayotgan"],
+  ["chose", "tanladi, sayladi (choose o'tgan zamoni)"],
+  ["allocated", "ajratilgan, taqsimlangan; belgilab qo'yilgan"],
+  ["assume", "faraz qilmoq, taxmin qilmoq; zimmasiga olmoq"],
+  ["either", "yoki, ikkalasidan biri; (inkorda) ham emas"],
+  ["approaching", "yaqinlashayotgan, kelayotgan; yondashayotgan"],
+  ["chronological", "xronologik, vaqt ketma-ketligiga oid"],
+  ["numerous", "ko'p sonli, juda ko'p"],
+  ["applied", "qo'llanilgan, amaliy; ishlatilgan"],
+  ["water-repellent", "suv o'tkazmaydigan, suvni qaytaradigan"],
+  ["additives", "qo'shimchalar (modda yoki aralashmaga qo'shiladigan narsalar)"],
+  ["exactly", "aynan, xuddi shunday; aniq, to'g'ri"],
+  ["medicine", "tibbiyot; dori, dori-darmon"],
+  ["exploration", "tadqiqot, o'rganish; kashfiyot qilish, izlanish"],
+  ["essential", "zarur, muhim, asosiy; ajralmas, o'ta kerakli"],
+  ["tailoring", "moslashtirish, ehtiyojga qarab sozlash; tikuvchilik"],
+  ["mention", "tilga olmoq, aytib o'tmoq; eslatma, qayd"],
+  ["attention", "diqqat, e'tibor; g'amxo'rlik, qiziqish"],
+  ["initially", "dastlab, avval boshda; boshlang'ich paytda"],
+  ["ignore", "e'tiborsiz qoldirmoq, mensimaslik; ko'rmaslikka olmoq"],
+  ["ties", "aloqalar, bog'liqliklar; durang natijalar; galstuklar"],
+  ["modify", "o'zgartirmoq, biroz o'zgartirish kiritmoq; moslashtirmoq"],
+  ["correctly", "to'g'ri, xatosiz; muvofiq ravishda"],
+  ["pretty", "anchagina, ancha, bir muncha; chiroyli, yoqimtoy"],
+  ["rubbish", "bema'nilik, safsata; axlat, chiqindi; rad etmoq"],
+  ["structure", "tuzilma, struktura; qurilish, tuzish"],
+  ["abruptly", "keskin, to'satdan; qo'pol yoki shoshilinch tarzda"],
+  ["rounding", "yaxlitlash; aylanib o'tish, burilish"],
+  ["eye contact", "ko'z bilan aloqa, nigoh to'qnashuvi"],
+  ["looking down", "pastga qarash, yerga qarash; kamsitib qarash"],
+  ["occasionally", "vaqti-vaqti bilan, onda-sonda; ba'zan"],
+  ["glancing", "ko'z qiri bilan qarash, nazar tashlash; yengil tegib o'tish"],
+  ["a little odd", "biroz g'alati, sal noodatiy; ozgina ajablanarli"],
+  ["handouts", "tarqatma materiallar, qo'llanmalar; xayriya/yordam"],
+  ["prepared", "tayyorlangan, hozirlangan; oldindan o'ylangan"],
+  ["summary", "xulosa, qisqacha mazmun; umumlashtiruvchi ma'lumot"]
+];
+
+var LT2S4_WORDS = [
+  ["episodic", "epizodik, shaxsiy voqealarga oid; vaqti-vaqti bilan sodir bo'ladigan"],
+  ["properly", "to'g'ri, munosib ravishda; yaxshilab, kerakli tarzda"],
+  ["concept", "tushuncha, g'oya; konsepsiya, umumiy tasavvur"],
+  ["ability", "qobiliyat, layoqat; imkoniyat, mahorat"],
+  ["semantic memory", "semantik xotira (umumiy bilim va faktlarni saqlovchi xotira)"],
+  ["factual", "faktlarga asoslangan, haqiqiy, aniq"],
+  ["common", "umumiy, keng tarqalgan; oddiy, odatiy"],
+  ["knowledge", "bilim, ma'lumot; xabardorlik, tushuncha"],
+  ["upon", "ustida, -ga; -dan so'ng, -gach (on so'zining rasmiy shakli)"],
+  ["previous", "oldingi, avvalgi; o'tgan"],
+  ["recalling", "eslash, xotiraga keltirish; chaqirib olish"],
+  ["processing", "qayta ishlash, tahlil qilish; ma'lumotni o'zlashtirish"],
+  ["encoding", "kodlash, axborotni xotiraga joylash formatiga o'tkazish"],
+  ["consolidation", "mustahkamlash, birlashtirish; xotiraning barqarorlashuvi"],
+  ["retrieval", "qayta tiklash, xotiradan chiqarib olish; topib olish"],
+  ["initial", "dastlabki, boshlang'ich; ism-sharifning bosh harfi"],
+  ["receiving", "qabul qilish, olish; kutib olish"],
+  ["registering", "qayd etish, ro'yxatga olish; ongda muhrlash, sezish"],
+  ["depends", "bog'liq bo'lmoq, tayanmoq; ishonmoq"],
+  ["distracted", "chalg'igan, diqqati bo'lingan; parishonxotir"],
+  ["influenced", "ta'sirlangan, ta'sir ostida qolgan"],
+  ["connection", "aloqa, bog'liqlik; ulanish, munosabat"],
+  ["recollecting", "eslash, xotirlash, yodga tushirish"],
+  ["process", "jarayon; qayta ishlamoq, tahlil qilmoq"],
+  ["strengthened", "kuchaytirilgan, mustahkamlangan"],
+  ["stabilised", "barqarorlashtirilgan, muvozanatga keltirilgan"],
+  ["facilitate", "osonlashtirmoq, yengillashtirmoq; yordam bermoq"],
+  ["identify", "aniqlamoq, tanib olmoq; shaxsini yoki mohiyatini belgilamoq"],
+  ["frequency", "takroriylik, tez-tez sodir bo'lish; chastota"],
+  ["retrieve", "qayta tiklamoq, eslab topmoq; qaytarib olmoq"],
+  ["conscious", "ongli, hushyor; ataylab qilingan, xabardor"],
+  ["olfactory", "hid bilishga oid, hid sezish bilan bog'liq"],
+  ["mentally", "aqlan, fikran, xayolan; ruhiy jihatdan"],
+  ["wide range", "keng ko'lam, xilma-xillik, katta diapazon"],
+  ["neurological diseases", "nevrologik kasalliklar (asab tizimi kasalliklari)"],
+  ["impairment", "buzilish, zaiflashish; nuqson, cheklanish"],
+  ["profound", "chuqur, jiddiy, kuchli; teran ma'noli"],
+  ["symptoms", "alomatlar, belgilar (kasallik belgilari)"],
+  ["reasonably", "ancha, o'rtacha darajada; oqilona, mantiqan"],
+  ["impaired", "zaiflashgan, buzilgan, shikastlangan"],
+  ["intimate", "yaqin, samimiy; chuqur, ichki (masalan, intimate knowledge — chuqur bilim)"],
+  ["autism", "autizm (rivojlanish va muloqotdagi nevrologik holat)"],
+  ["absence", "yo'qlik, mavjud emaslik; qatnashmaslik"],
+  ["treatments", "davolash usullari, muolajalar; munosabat, ishlov berish"]
+];
+
+LT2S3_WORDS.forEach(function (w) {
+  var k = w[0].toLowerCase();
+  if (!WORDS.some(function (x) { return x.en.toLowerCase() === k; })) {
+    WORDS.push({ en: w[0], uz: w[1], sec: "lt2s3" });
+  }
+});
+
+LT2S4_WORDS.forEach(function (w) {
+  var k = w[0].toLowerCase();
+  if (!WORDS.some(function (x) { return x.en.toLowerCase() === k; })) {
+    WORDS.push({ en: w[0], uz: w[1], sec: "lt2s4" });
+  }
+});
 
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify({ known: S.known, unknown: S.unknown, autospeak: S.autospeak, cur: S.cur, sections: S.sections, words: WORDS })); } catch (e) {}
