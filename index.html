@@ -179,7 +179,7 @@ var S = {
     { id: "lt2s3", name: "Listening test 2 section 3" },
     { id: "lt2s4", name: "listening test 2 section 4" },
     { id: "rt2p1", name: "Reading test 2 passage 1" },
-    { id: "rt2p2", name: "Oxytocin" }
+    { id: "rt2p2", name: "Reading test 2 passage 2" }
 
 ]
 };
@@ -539,7 +539,7 @@ var RT2P2_WORDS = [
   ["amygdala", "bodomsimon bez"]
 ];
 
-upsertSectionWords(OXYTOCIN_WORDS, "oxytocin");
+upsertSectionWords(RT2P2_WORDS, "Reading test 2 passage 2");
 
 WORDS.forEach(function (w) { if (w.sec && !secById(w.sec)) w.sec = ""; });
 if (S.cur !== "all" && !secById(S.cur)) S.cur = "all";
