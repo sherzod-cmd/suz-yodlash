@@ -539,7 +539,7 @@ var RT2P2_WORDS = [
   ["amygdala", "bodomsimon bez"]
 ];
 
-upsertSectionWords(RT2P2_WORDS, "Reading test 2 passage 2");
+upsertSectionWords(RT2P2_WORDS, "rt2p2");
 
 WORDS.forEach(function (w) { if (w.sec && !secById(w.sec)) w.sec = ""; });
 if (S.cur !== "all" && !secById(S.cur)) S.cur = "all";
