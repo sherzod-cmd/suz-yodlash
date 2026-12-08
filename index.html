@@ -179,7 +179,8 @@ var S = {
     { id: "lt2s3", name: "Listening test 2 section 3" },
     { id: "lt2s4", name: "listening test 2 section 4" },
     { id: "rt2p1", name: "Reading test 2 passage 1" },
-    { id: "rt2p2", name: "Reading test 2 passage 2" }
+    { id: "rt2p2", name: "Reading test 2 passage 2" } 
+    { id: "lt3s1", name: "Listening test 3 section 1" }
 
 ]
 };
@@ -539,7 +540,25 @@ var RT2P2_WORDS = [
 ];
 
 upsertSectionWords(RT2P2_WORDS, "rt2p2");
-
+upsertSectionWords(LT3S1_WORDS, "lt3s1");
+var LT3S1_WORDS = [
+["Advice", "Maslahat / tavsiya"],
+["Mention", "Eslatib o'tmoq / tilga olmoq"],
+["Nice suburb", "Shinam shahar atrofi"],
+["Reasonable", "Ma'qul / hamyonbop"],
+["Typically", "Odatda / ko'pincha"],
+["Definitely", "Albatta / shubhasiz"],
+["Had him", "Uni ko'ndirdim / xizmatidan foydalandim"],
+["Aspects", "Jihatlar / tomonlar"],
+["Positive", "Ijobiy / amin"],
+["Experience", "Tajriba / boshdan kechirmoq"],
+["Dentist", "Tish shifokori / stomatolog"],
+["Estate agents", "Ko'chmas mulk agentlari / rieltorlar"],
+["Appreciate", "Qadrlamoq / minnatdor bo'lmoq"],
+["Catching", "Tutish / yuqumli / jozibador"]
+];
+upsertSectionWords(LT3S1_WORDS, "lt3s1");
+  
 WORDS.forEach(function (w) { if (w.sec && !secById(w.sec)) w.sec = ""; });
 if (S.cur !== "all" && !secById(S.cur)) S.cur = "all";
 
