@@ -179,10 +179,10 @@ var S = {
     { id: "lt2s3", name: "Listening test 2 section 3" },
     { id: "lt2s4", name: "listening test 2 section 4" },
     { id: "rt2p1", name: "Reading test 2 passage 1" },
-    { id: "rt2p2", name: "Reading test 2 passage 2" } 
-    { id: "lt3s1", name: "Listening test 3 section 1" }
-
-]
+    { id: "rt2p2", name: "Reading test 2 passage 2" },
+    { id: "lt3s1", name: "Listening test 3 section 1" },
+    { id: "lt3s2", name: "Listening test 3 section 2" }
+  ]
 };
 var WORDS = [];
 var savedWords = null, oldCustom = [];
@@ -215,13 +215,13 @@ if (savedWords) {
   var seen = {};
   savedWords.filter(okWord).forEach(function (w) {
     var k = w.en.toLowerCase(); if (seen[k]) return; seen[k] = 1;
-    WORDS.push({ en: w.en, uz: w.uz, sec: typeof w.sec === "string" ? w.sec : "" });
+    WORDS.push({ en: w.en, uz: w.uz, sec: typeof w.sec === "string" ? w.sec : "", addedAt: typeof w.addedAt === "number" ? w.addedAt : 0 });
   });
 } else {
-  WORDS = DEFAULTS.map(function (w) { return { en: w[0], uz: w[1], sec: "reading" }; });
+  WORDS = DEFAULTS.map(function (w) { return { en: w[0], uz: w[1], sec: "reading", addedAt: 0 }; });
   oldCustom.filter(okWord).forEach(function (w) {
     var k = w.en.toLowerCase();
-    if (!WORDS.some(function (x) { return x.en.toLowerCase() === k; })) WORDS.push({ en: w.en, uz: w.uz, sec: "" });
+    if (!WORDS.some(function (x) { return x.en.toLowerCase() === k; })) WORDS.push({ en: w.en, uz: w.uz, sec: "", addedAt: 0 });
   });
 }
 
@@ -314,24 +314,6 @@ var LT2S4_WORDS = [
   ["treatments", "davolash usullari, muolajalar; munosabat, ishlov berish"]
 ];
 
-function upsertSectionWords(list, secId) {
-  list.forEach(function (w) {
-    var k = w[0].toLowerCase();
-    var ex = null;
-    for (var i = 0; i < WORDS.length; i++) {
-      if (WORDS[i].en.toLowerCase() === k) { ex = WORDS[i]; break; }
-    }
-    if (ex) {
-      ex.uz = w[1];
-      if (!ex.sec || ex.sec === "reading") ex.sec = secId;
-    } else {
-      WORDS.push({ en: w[0], uz: w[1], sec: secId });
-    }
-  });
-}
-
-upsertSectionWords(LT2S3_WORDS, "lt2s3");
-upsertSectionWords(LT2S4_WORDS, "lt2s4");
 var RT2P1_WORDS = [
   ["Cinnamon", "Dolchin"],
   ["Sweet", "Shirin"],
@@ -472,7 +454,6 @@ var RT2P1_WORDS = [
   ["Rise of trade", "Savdoning yuksalishi"]
 ];
 
-upsertSectionWords(RT2P1_WORDS, "rt2p1");
 var RT2P2_WORDS = [
   ["either", "yoki"],
   ["discovered", "kashf qildi"],
@@ -539,8 +520,6 @@ var RT2P2_WORDS = [
   ["amygdala", "bodomsimon bez"]
 ];
 
-upsertSectionWords(RT2P2_WORDS, "rt2p2");
-upsertSectionWords(LT3S1_WORDS, "lt3s1");
 var LT3S1_WORDS = [
   ["Advice", "Maslahat / tavsiya"],
   ["Mention", "Eslatib o'tmoq / tilga olmoq"],
@@ -557,10 +536,58 @@ var LT3S1_WORDS = [
   ["Appreciate", "Qadrlamoq / minnatdor bo'lmoq"],
   ["Catching", "Tutish / yuqumli / jozibador"]
 ];
-  
-upsertSectionWords(LT3S1_WORDS, "lt3s1");
-  
-WORDS.forEach(function (w) { if (w.sec && !secById(w.sec)) w.sec = ""; });
+
+var LT3S2_WORDS = [
+  ["Decision", "Qaror, tanlov"],
+  ["put off", "keyinga qoldirmoq, kechiktirmoq"],
+  ["incredibly", "nihoyatda, juda ham, aql bovar qilmas darajada"],
+  ["accessible", "qulay, oson kirish mumkin bo'lgan, tushunarli"],
+  ["quality", "sifat, fazilat"],
+  ["solitary", "yolg'iz, xilvat, yakka"],
+  ["fixable", "tuzatish mumkin bo'lgan, to'g'rilasa bo'ladigan"],
+  ["obviously", "ko'rinib turibdiki, aniq, ravshan"],
+  ["encourage", "rag'batlantirmoq, ruhlantirmoq, qo'llab-quvvatlamoq"],
+  ["qualification", "malaka, diplom, sertifikat, mutaxassislik"],
+  ["permanent", "doimiy, o'zgarmas"],
+  ["suddenly", "to'satdan, kutilmaganda, birdan"],
+  ["realize/realise", "anglamoq, tushunmoq, anglab yetmoq; amalga oshirmoq"],
+  ["determination", "qat'iyat, qat'iyatlilik, maqsadga intilish"],
+  ["commitment", "majburiyat, sadoqat, biror ishga sidqidildan berilish"],
+  ["set manageable", "boshqariladigan / amalga oshirish mumkin bo'lgan (maqsad/vazifa) qo'ymoq"],
+  ["treat", "munosabatda bo'lmoq; davolamoq; ziyofat qilmoq / siylamoq"],
+  ["setbacks", "muvaffaqiyatsizliklar, to'siqlar, orqaga ketishlar"]
+];
+
+var SEED_STAMP = 1765200000000;
+function upsertSectionWords(list, secId, isRecent) {
+  list.forEach(function (w, i) {
+    var k = w[0].toLowerCase();
+    var ex = null;
+    for (var j = 0; j < WORDS.length; j++) {
+      if (WORDS[j].en.toLowerCase() === k) { ex = WORDS[j]; break; }
+    }
+    var ts = isRecent ? (SEED_STAMP + i * 1000) : 0;
+    if (ex) {
+      ex.uz = w[1];
+      if (!ex.sec || ex.sec === "reading") ex.sec = secId;
+      if (isRecent && (!ex.addedAt || ex.addedAt < ts)) ex.addedAt = ts;
+    } else {
+      WORDS.push({ en: w[0], uz: w[1], sec: secId, addedAt: ts });
+    }
+  });
+}
+
+upsertSectionWords(LT2S3_WORDS, "lt2s3", false);
+upsertSectionWords(LT2S4_WORDS, "lt2s4", false);
+upsertSectionWords(RT2P1_WORDS, "rt2p1", false);
+upsertSectionWords(RT2P2_WORDS, "rt2p2", false);
+upsertSectionWords(LT3S1_WORDS, "lt3s1", false);
+upsertSectionWords(LT3S2_WORDS, "lt3s2", true);
+
+WORDS.forEach(function (w) {
+  if (w.sec && !secById(w.sec)) w.sec = "";
+  if (typeof w.addedAt !== "number") w.addedAt = 0;
+});
 if (S.cur !== "all" && !secById(S.cur)) S.cur = "all";
 
 function save() {
@@ -568,6 +595,7 @@ function save() {
 }
 function inSec(w) { return S.cur === "all" || w.sec === S.cur; }
 function scoped() { return WORDS.filter(inSec); }
+function isRecentlyAdded(w) { return typeof w.addedAt === "number" && w.addedAt >= SEED_STAMP; }
 function isKnown(w) { return S.known.indexOf(w) > -1; }
 function isUnknown(w) { return S.unknown.indexOf(w) > -1; }
 function markKnown(w) { S.unknown = S.unknown.filter(function (x) { return x !== w; }); if (!isKnown(w)) S.known.push(w); save(); stats(); }
@@ -588,7 +616,8 @@ function speak(text) {
   try {
     if (!("speechSynthesis" in window)) { toast("Bu brauzer ovozni qo'llamaydi"); return; }
     speechSynthesis.cancel();
-    var u = new SpeechSynthesisUtterance(text);
+    var spoken = text.split("/")[0].trim();
+    var u = new SpeechSynthesisUtterance(spoken || text);
     u.lang = "en-US"; u.rate = 0.85; if (voice) u.voice = voice;
     speechSynthesis.speak(u);
   } catch (e) { toast("Ovozni o'ynatib bo'lmadi"); }
@@ -606,7 +635,7 @@ var cardsSrc = "all", deck = [], idx = 0, flipped = false;
 var testDir = "en2uz", testSrc = "all", test = null;
 var listFilter = "all", query = "";
 var addMsg = "", addDraft = "", secMsg = "", newSecDraft = "", newSecOpen = false;
-var addSec = S.cur !== "all" ? S.cur : (secById("reading") ? "reading" : (S.sections[0] ? S.sections[0].id : ""));
+var addSec = S.cur !== "all" ? S.cur : (secById("lt3s2") ? "lt3s2" : (secById("reading") ? "reading" : (S.sections[0] ? S.sections[0].id : "")));
 
 function resetStudy() { deck = []; idx = 0; cardsSrc = "all"; flipped = false; test = null; }
 function sourceWords(src) {
@@ -806,7 +835,7 @@ function answer(o, btn, box, pn) {
   pn.appendChild(nx); nx.focus();
 }
 
-/* ---------- List ---------- */
+/* ---------- List & Search ---------- */
 function removeWord(en) {
   WORDS = WORDS.filter(function (x) { return x.en !== en; });
   S.known = S.known.filter(function (x) { return x !== en; });
@@ -845,7 +874,13 @@ function itemEl(w, full) {
 }
 function renderList(v) {
   var knownCount = scoped().filter(function (w) { return isKnown(w.en); }).length;
-  v.appendChild(chips([["all", scopeLabel()], ["unknown", "Bilmaganlar (" + sourceWords("unknown").length + ")"], ["known", "Bilganlar (" + knownCount + ")"]], listFilter, function (f) { listFilter = f; render(); }));
+  var addedCount = scoped().filter(isRecentlyAdded).length;
+  v.appendChild(chips([
+    ["all", scopeLabel()],
+    ["added", "Yangi qo'shilganlar (" + addedCount + ")"],
+    ["unknown", "Bilmaganlar (" + sourceWords("unknown").length + ")"],
+    ["known", "Bilganlar (" + knownCount + ")"]
+  ], listFilter, function (f) { listFilter = f; render(); }));
   if (listFilter === "unknown") {
     var act = el("<div class='row' style='margin-top:12px'></div>");
     var a = el("<button class='btn primary grow'>Kartochka bilan takrorlash</button>"), b = el("<button class='btn grow'>Test bilan takrorlash</button>");
@@ -854,16 +889,36 @@ function renderList(v) {
     b.addEventListener("click", function () { testSrc = "unknown"; test = null; buildTest(sourceWords("unknown")); setTab("test"); autoTestSay(); });
     act.appendChild(a); act.appendChild(b); v.appendChild(act);
   }
-  var s = el("<input type='search' id='q' placeholder=\"So'z qidirish\" style='margin-top:12px'>"); s.value = query;
-  v.appendChild(s);
+
+  var searchBox = el("<div class='panel' style='margin-top:12px;gap:8px'></div>");
+  searchBox.appendChild(el("<label class='muted' for='q'><strong>Qidiruv</strong> (inglizcha, o'zbekcha yoki bo'lim nomi bo'yicha)</label>"));
+  var sRow = el("<div class='row' style='flex-wrap:nowrap'></div>");
+  var s = el("<input type='search' id='q' placeholder=\"Masalan: decision, qaror yoki section 2...\" autocomplete='off'>");
+  s.value = query;
+  var clr = el("<button class='small-btn' type='button'>Tozalash</button>");
+  clr.addEventListener("click", function () { query = ""; s.value = ""; fill(); s.focus(); });
+  sRow.appendChild(s); sRow.appendChild(clr);
+  searchBox.appendChild(sRow);
+  var cntInfo = el("<div class='muted' id='search-count'></div>");
+  searchBox.appendChild(cntInfo);
+  v.appendChild(searchBox);
+
   var list = el("<div class='list' style='margin-top:12px'></div>"); v.appendChild(list);
   function fill() {
     list.innerHTML = "";
+    var t = query.trim().toLowerCase();
     var ws = scoped().filter(function (w) {
+      if (listFilter === "added" && !isRecentlyAdded(w)) return false;
       if (listFilter === "unknown" && !isUnknown(w.en)) return false;
       if (listFilter === "known" && !isKnown(w.en)) return false;
-      var t = query.toLowerCase(); return !t || w.en.toLowerCase().indexOf(t) > -1 || w.uz.toLowerCase().indexOf(t) > -1;
+      if (!t) return true;
+      var sName = secName(w.sec).toLowerCase();
+      return w.en.toLowerCase().indexOf(t) > -1 ||
+             w.uz.toLowerCase().indexOf(t) > -1 ||
+             sName.indexOf(t) > -1 ||
+             w.sec.toLowerCase().indexOf(t) > -1;
     });
+    cntInfo.textContent = "Topildi: " + ws.length + " ta so'z";
     if (!ws.length) list.appendChild(el("<p class='muted'>So'z topilmadi.</p>"));
     ws.forEach(function (w) { list.appendChild(itemEl(w, true)); });
   }
@@ -913,11 +968,11 @@ function renderAdd(v) {
   go.addEventListener("click", function () {
     var r = parseWords(ta.value);
     var have = {}; WORDS.forEach(function (w) { have[w.en.toLowerCase()] = w; });
-    var added = 0, dupWords = [];
-    r.ok.forEach(function (w) {
+    var added = 0, dupWords = [], nowTs = Date.now();
+    r.ok.forEach(function (w, idx) {
       var k = w.en.toLowerCase();
       if (have[k]) { dupWords.push(w.en + " (" + secName(have[k].sec) + ")"); return; }
-      var nw = { en: w.en, uz: w.uz, sec: addSec };
+      var nw = { en: w.en, uz: w.uz, sec: addSec, addedAt: nowTs + idx };
       have[k] = nw; WORDS.push(nw); added++;
     });
     save(); stats(); renderSecBar();
