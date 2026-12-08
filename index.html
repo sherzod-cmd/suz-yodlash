@@ -116,7 +116,7 @@ input[type="text"] { flex: 1; min-width: 0; }
 textarea { resize: vertical; min-height: 160px; }
 select { font: inherit; font-size: 0.875rem; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); max-width: 100%; }
 .panel select { font-size: 1rem; padding: 12px; border-radius: 12px; width: 100%; }
-.search-row select { width: auto; min-width: 145px; padding: 12px; border-radius: 12px; font-size: 0.9375rem; }
+.search-input-wrap { flex: 1 1 200px; min-width: 0; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 0.875rem; z-index: 20; }
 </style>
 </head>
@@ -524,11 +524,10 @@ var RT2P2_WORDS = [
 var LT3S1_WORDS = [
   ["Advice", "Maslahat / tavsiya"],
   ["Mention", "Eslatib o'tmoq / tilga olmoq"],
-  ["Nice suburb", "Shinam shahar atrofi"],
+  ["suburb", "Shahar / Shahar atrofi"],
   ["Reasonable", "Ma'qul / hamyonbop"],
   ["Typically", "Odatda / ko'pincha"],
   ["Definitely", "Albatta / shubhasiz"],
-  ["Had him", "Uni ko'ndirdim / xizmatidan foydalandim"],
   ["Aspects", "Jihatlar / tomonlar"],
   ["Positive", "Ijobiy / amin"],
   ["Experience", "Tajriba / boshdan kechirmoq"],
@@ -634,7 +633,7 @@ function stats() {
 var tab = "cards";
 var cardsSrc = "all", deck = [], idx = 0, flipped = false;
 var testDir = "en2uz", testSrc = "all", test = null;
-var listFilter = "all", query = "", searchField = "en";
+var listFilter = "all", query = "", searchField = "all";
 var addMsg = "", addDraft = "", secMsg = "", newSecDraft = "", newSecOpen = false;
 var addSec = S.cur !== "all" ? S.cur : (secById("lt3s2") ? "lt3s2" : (secById("reading") ? "reading" : (S.sections[0] ? S.sections[0].id : "")));
 
@@ -891,26 +890,56 @@ function renderList(v) {
     act.appendChild(a); act.appendChild(b); v.appendChild(act);
   }
 
-  var searchBox = el("<div class='panel' style='margin-top:12px;gap:8px'></div>");
+  var searchBox = el("<div class='panel' style='margin-top:12px;gap:10px'></div>");
   searchBox.appendChild(el("<label class='muted' for='q'><strong>Qidiruv</strong></label>"));
-  var sRow = el("<div class='row search-row' style='flex-wrap:nowrap'></div>");
-  var fieldSel = el("<select id='search-field' aria-label='Qidiruv turi'></select>");
-  fieldSel.appendChild(opt("en", "Inglizcha"));
-  fieldSel.appendChild(opt("uz", "O'zbekcha"));
-  fieldSel.appendChild(opt("sec", "Bo'lim nomi"));
-  fieldSel.value = searchField;
+  var modeChips = chips([
+    ["all", "All"],
+    ["en", "Eng"],
+    ["uz", "Uzb"],
+    ["sec", "Bo‘lim"]
+  ], searchField, function (m) {
+    searchField = m;
+    updatePlaceholder();
+    fill();
+    renderModes();
+  });
+  var modeWrap = el("<div></div>");
+  function renderModes() {
+    modeWrap.innerHTML = "";
+    modeWrap.appendChild(chips([
+      ["all", "All"],
+      ["en", "Eng"],
+      ["uz", "Uzb"],
+      ["sec", "Bo‘lim"]
+    ], searchField, function (m) {
+      searchField = m;
+      updatePlaceholder();
+      fill();
+      renderModes();
+    }));
+  }
+  renderModes();
+  searchBox.appendChild(modeWrap);
+
+  var sRow = el("<div class='row' style='flex-wrap:nowrap'></div>");
+  var inpWrap = el("<div class='search-input-wrap'></div>");
   var s = el("<input type='search' id='q' autocomplete='off'>");
   s.value = query;
+  inpWrap.appendChild(s);
+
   function updatePlaceholder() {
-    if (searchField === "en") s.placeholder = "Inglizcha so'zni yozing...";
-    else if (searchField === "uz") s.placeholder = "O'zbekcha ma'noni yozing...";
-    else s.placeholder = "Bo'lim nomini yozing...";
+    if (searchField === "en") s.placeholder = "Inglizcha so'z qidirish...";
+    else if (searchField === "uz") s.placeholder = "O'zbekcha ma'no qidirish...";
+    else if (searchField === "sec") s.placeholder = "Bo'lim nomi bo'yicha qidirish...";
+    else s.placeholder = "So'z yoki ma'no qidirish...";
   }
   updatePlaceholder();
+
   var clr = el("<button class='small-btn' type='button'>Tozalash</button>");
   clr.addEventListener("click", function () { query = ""; s.value = ""; fill(); s.focus(); });
-  sRow.appendChild(fieldSel); sRow.appendChild(s); sRow.appendChild(clr);
+  sRow.appendChild(inpWrap); sRow.appendChild(clr);
   searchBox.appendChild(sRow);
+
   var cntInfo = el("<div class='muted' id='search-count'></div>");
   searchBox.appendChild(cntInfo);
   v.appendChild(searchBox);
@@ -924,19 +953,19 @@ function renderList(v) {
       if (listFilter === "unknown" && !isUnknown(w.en)) return false;
       if (listFilter === "known" && !isKnown(w.en)) return false;
       if (!t) return true;
+      var sName = secName(w.sec).toLowerCase();
       if (searchField === "en") return w.en.toLowerCase().indexOf(t) > -1;
       if (searchField === "uz") return w.uz.toLowerCase().indexOf(t) > -1;
-      if (searchField === "sec") {
-        var sName = secName(w.sec).toLowerCase();
-        return sName.indexOf(t) > -1 || w.sec.toLowerCase().indexOf(t) > -1;
-      }
-      return true;
+      if (searchField === "sec") return sName.indexOf(t) > -1 || w.sec.toLowerCase().indexOf(t) > -1;
+      return w.en.toLowerCase().indexOf(t) > -1 ||
+             w.uz.toLowerCase().indexOf(t) > -1 ||
+             sName.indexOf(t) > -1 ||
+             w.sec.toLowerCase().indexOf(t) > -1;
     });
     cntInfo.textContent = "Topildi: " + ws.length + " ta so'z";
     if (!ws.length) list.appendChild(el("<p class='muted'>So'z topilmadi.</p>"));
     ws.forEach(function (w) { list.appendChild(itemEl(w, true)); });
   }
-  fieldSel.addEventListener("change", function () { searchField = fieldSel.value; updatePlaceholder(); fill(); });
   s.addEventListener("input", function () { query = s.value; fill(); });
   fill();
   var rs = el("<button class='small-btn' style='margin-top:16px'>Natijalarni tozalash (hamma bo'lim)</button>");
