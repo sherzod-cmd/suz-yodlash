@@ -149,7 +149,9 @@ select { font: inherit; font-size: 0.875rem; padding: 8px 10px; border-radius: 9
 .tile-btn { min-width: 42px; height: 44px; padding: 0 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; cursor: pointer; }
 .tile-btn:disabled { opacity: .3; cursor: default; }
 .pair-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-.chain-chip { padding: 8px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 600; }
+.chain-card { padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.chain-title { font-weight: 700; font-size: 1rem; }
+.chain-story { color: var(--fg); font-size: 0.9rem; }
 </style>
 </head>
 <body>
@@ -1029,6 +1031,60 @@ function renderList(v) {
   v.appendChild(rs);
 }
 
+/* ---------- Weird Story Generator for Memory Chain ---------- */
+var WEIRD_LOCATIONS = [
+  "eshik oldidagi zinapoyada",
+  "ayvonchadagi televizor ustida",
+  "oshxonadagi gaz plitasining ichida",
+  "yo'lakdagi kitob tokchasida",
+  "kompyuter klaviaturasining tugmalari orasida",
+  "mehmonxonadagi konditsionerning shamolida"
+];
+var WEIRD_ACTORS = [
+  "ko'zoynak taqqan ulkan boyo'g'li",
+  "do'ppi kiygan kulrang olmaxon",
+  "skafandr kiygan qora to'rg'ay",
+  "qo'lida megafon tutgan kaptar",
+  "raqsga tushayotgan semiz sakkizoyoq",
+  "konki kiygan oq qarg'a"
+];
+var WEIRD_TWISTS = [
+  "va birdan shokolad yomg'iri yog'a boshladi!",
+  "va hamma soatlar teskari aylana ketdi!",
+  "va devordagi rasm ko'z qisib kuldi!",
+  "va choynak operani kuylay boshladi!",
+  "va poyabzallar o'z-o'zidan sakrab yurdi!"
+];
+
+function hashWordSeed(str) {
+  var h = 2166136261;
+  for (var i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+function makeWeirdStory(wordObj, stepIndex) {
+  var seed = hashWordSeed((wordObj.en || "") + "_" + stepIndex);
+  var loc = WEIRD_LOCATIONS[(stepIndex + seed) % WEIRD_LOCATIONS.length];
+  var actor = WEIRD_ACTORS[(seed >> 2) % WEIRD_ACTORS.length];
+  var twist = WEIRD_TWISTS[(seed >> 4) % WEIRD_TWISTS.length];
+  var shortUz = (wordObj.uz || "").split(/[,;/]+/)[0].trim();
+  return (stepIndex + 1) + "-bekat (" + loc + "): " + actor + " «" + wordObj.en + "» (" + shortUz + ") yozuvi tushirilgan ulkan shar bilan uchib keldi " + twist;
+}
+
+function makeExitGameBtn(labelText) {
+  var b = el("<button type='button' class='btn bad'></button>");
+  b.textContent = labelText || "← O'yindan chiqish";
+  b.addEventListener("click", function () {
+    cleanupPeer();
+    G.screen = "lobby";
+    render();
+  });
+  return b;
+}
+
 /* ---------- Multiplayer & Mini Games ---------- */
 var G = {
   screen: "lobby", // lobby | waiting | playing | finished
@@ -1051,14 +1107,12 @@ var G = {
   hostConn: null,
   guestConns: {},
   connStatus: "",
-  // Game 1 (Race)
   endTime: 0,
   timerInt: null,
   racePool: [],
   raceCur: null,
   raceOptions: [],
   raceFeedback: "",
-  // Game 2 (Card Attack)
   turnOrder: [],
   turnIdx: 0,
   selectedCardIdx: -1,
@@ -1067,7 +1121,6 @@ var G = {
   answerDraft: "",
   lastEventMsg: "",
   localPassReady: false,
-  // Game 3 (Buckshot Word Roulette)
   bsRound: 1,
   bsChamber: [],
   bsTrueCount: 0,
@@ -1075,33 +1128,28 @@ var G = {
   bsDoubleActive: false,
   bsPeekedTruth: null,
   bsTargetId: "",
-  // Game 4 (Mafia)
   mafiaRound: 1,
-  mafiaPhase: "discuss", // discuss | vote | reveal
+  mafiaPhase: "discuss",
   mafiaWord: null,
   mafiaClueDraft: "",
   mafiaClues: [],
   mafiaVotes: {},
   mafiaWinner: "",
-  // Game 5 (Subway Surfers)
   subRound: 1,
   subMaxRounds: 12,
   subPrompt: null,
   subFeedback: "",
-  // Game 6 (Anagram / Harf yig'ish)
   anaRound: 1,
   anaMaxRounds: 10,
   anaWord: null,
   anaTiles: [],
   anaPicked: [],
   anaFeedback: "",
-  // Game 7 (Tezkor Juftlik / Match Pairs)
   matchRound: 1,
   matchMaxRounds: 5,
   matchCards: [],
   matchFirstUid: null,
   matchFeedback: "",
-  // Game 8 (Bo'shliqni to'ldir / Fill Blank)
   blkRound: 1,
   blkMaxRounds: 10,
   blkWord: null,
@@ -1109,17 +1157,16 @@ var G = {
   blkMissingChar: "",
   blkOpts: [],
   blkFeedback: "",
-  // Game 9 (Eshitib Yozish / Dictation)
   dictRound: 1,
   dictMaxRounds: 10,
   dictWord: null,
   dictOpts: [],
   dictFeedback: "",
-  // Game 10 (Miya Qasri Ketma-ketligi / Memory Chain)
   chainRound: 1,
   chainMaxRounds: 8,
-  chainSeq: [], // array of word objects
-  chainInput: [], // indices into chainSeq
+  chainSeq: [],
+  chainStories: [],
+  chainInput: [],
   chainShowWord: true,
   chainFeedback: ""
 };
@@ -1707,6 +1754,9 @@ function buildDictRound(pool) {
 function buildChainRound(pool, roundNum) {
   var len = Math.min(2 + roundNum, Math.max(3, pool.length));
   G.chainSeq = shuffle(pool).slice(0, len);
+  G.chainStories = G.chainSeq.map(function (cw, cIdx) {
+    return makeWeirdStory(cw, cIdx);
+  });
   G.chainInput = [];
   G.chainShowWord = true;
 }
@@ -2355,7 +2405,7 @@ function renderGames(v) {
     } else if (G.gameType === "dictation") {
       p.appendChild(el("<p class='muted' style='margin:0'>Inglizcha so'zning talaffuzini eshitib, to'g'ri yozilishini toping (Rekord: " + S.dictBest + " ball).</p>"));
     } else {
-      p.appendChild(el("<p class='muted' style='margin:0'>Miya qasri / ketma-ket xotira mashqi: so'zlarni tartib bilan eslab qolib, ketma-ketlikni to'g'ri bosing (Rekord: " + S.chainBest + " ball).</p>"));
+      p.appendChild(el("<p class='muted' style='margin:0'>Miya qasri zanjiri: har bir so'zga g'alati, kulgili voqea biriktiriladi — voqealarni ketma-ket eslab qolib, tartibni toping (Rekord: " + S.chainBest + " ball).</p>"));
     }
 
     p.appendChild(el("<div class='muted'>2. Rejimni tanlang</div>"));
@@ -2493,8 +2543,7 @@ function renderGames(v) {
       goG.addEventListener("click", startMultiGame);
       wp.appendChild(goG);
     }
-    var leave = el("<button type='button' class='btn'>Chiqish</button>");
-    leave.addEventListener("click", function () { cleanupPeer(); G.screen = "lobby"; render(); });
+    var leave = makeExitGameBtn("Chiqish");
     wp.appendChild(leave);
     v.appendChild(wp);
     return;
@@ -2516,6 +2565,7 @@ function renderGames(v) {
         render();
       });
       passP.appendChild(rdy);
+      passP.appendChild(makeExitGameBtn());
       v.appendChild(passP);
       return;
     }
@@ -2563,14 +2613,17 @@ function renderGames(v) {
     }
     v.appendChild(qPanel);
 
-    var stopBtn = el("<button type='button' class='small-btn'>O'yinni yakunlash</button>");
+    var footR = el("<div class='row'></div>");
+    var stopBtn = el("<button type='button' class='btn grow'>Natijani ko'rish</button>");
     stopBtn.addEventListener("click", function () {
       if (G.timerInt) { clearInterval(G.timerInt); G.timerInt = null; }
       G.screen = "finished";
       if (G.connMode === "online" && G.role === "host") broadcastState();
       render();
     });
-    v.appendChild(stopBtn);
+    footR.appendChild(stopBtn);
+    footR.appendChild(makeExitGameBtn());
+    v.appendChild(footR);
     return;
   }
 
@@ -2591,6 +2644,7 @@ function renderGames(v) {
       var showB = el("<button type='button' class='btn primary'>Men " + viewer.name + "man, ochish</button>");
       showB.addEventListener("click", function () { G.localPassReady = true; render(); });
       passC.appendChild(showB);
+      passC.appendChild(makeExitGameBtn());
       v.appendChild(passC);
       return;
     }
@@ -2636,6 +2690,7 @@ function renderGames(v) {
         atkPanel.appendChild(el("<div class='q' style='font-size:1.3rem'>" + atk.fromName + " → " + atk.toName + "</div>"));
         atkPanel.appendChild(el("<p class='muted' style='margin:0'>" + atk.toName + " hozir «" + (atk.card.showLang === "en" ? atk.card.en : atk.card.uz) + "» so'zining tarjimasini yozmoqda...</p>"));
       }
+      atkPanel.appendChild(makeExitGameBtn());
       v.appendChild(atkPanel);
       return;
     }
@@ -2691,6 +2746,7 @@ function renderGames(v) {
         mainP.appendChild(myGrid);
       }
     }
+    mainP.appendChild(makeExitGameBtn());
     v.appendChild(mainP);
     return;
   }
@@ -2713,6 +2769,7 @@ function renderGames(v) {
       var goB = el("<button type='button' class='btn primary'>Men " + bsShooter.name + "man, davom etish</button>");
       goB.addEventListener("click", function () { G.localPassReady = true; render(); });
       passB.appendChild(goB);
+      passB.appendChild(makeExitGameBtn());
       v.appendChild(passB);
       return;
     }
@@ -2808,6 +2865,7 @@ function renderGames(v) {
       bsPanel.appendChild(el("<p class='muted' style='margin:0'>Hozir <strong>" + bsShooter.name + "</strong> qaror qabul qilmoqda...</p>"));
     }
 
+    bsPanel.appendChild(makeExitGameBtn());
     v.appendChild(bsPanel);
     return;
   }
@@ -2828,6 +2886,7 @@ function renderGames(v) {
         var mShow = el("<button type='button' class='btn primary'>Men " + mViewer.name + "man, rolimni ko'rish</button>");
         mShow.addEventListener("click", function () { G.localPassReady = true; render(); });
         mPanel.appendChild(mShow);
+        mPanel.appendChild(makeExitGameBtn());
         v.appendChild(mPanel);
         return;
       }
@@ -2893,6 +2952,7 @@ function renderGames(v) {
       } else {
         mPanel.appendChild(el("<p class='muted' style='margin:0'>Siz fikringizni yubordingiz. Boshqalar kutilmoqda (" + G.mafiaClues.length + "/" + G.players.length + ").</p>"));
       }
+      mPanel.appendChild(makeExitGameBtn());
       v.appendChild(mPanel);
       return;
     }
@@ -2907,6 +2967,7 @@ function renderGames(v) {
         var vGo = el("<button type='button' class='btn primary'>Men " + curVoter.name + "man, ovoz berish</button>");
         vGo.addEventListener("click", function () { G.localPassReady = true; render(); });
         mPanel.appendChild(vGo);
+        mPanel.appendChild(makeExitGameBtn());
         v.appendChild(mPanel);
         return;
       }
@@ -2938,6 +2999,7 @@ function renderGames(v) {
       } else {
         mPanel.appendChild(el("<p class='muted' style='margin:0'>Ovozingiz qabul qilindi. Boshqalar ovoz bermoqda...</p>"));
       }
+      mPanel.appendChild(makeExitGameBtn());
       v.appendChild(mPanel);
       return;
     }
@@ -2961,7 +3023,7 @@ function renderGames(v) {
         broadcastState();
         render();
       });
-      nxMRow.appendChild(nxMBtn); nxMRow.appendChild(finMBtn);
+      nxMRow.appendChild(nxMBtn); nxMRow.appendChild(finMBtn); nxMRow.appendChild(makeExitGameBtn());
       mPanel.appendChild(nxMRow);
       v.appendChild(mPanel);
       return;
@@ -2982,6 +3044,7 @@ function renderGames(v) {
       var sGo = el("<button type='button' class='btn primary'>Men " + subCurPlayer.name + "man, yugurish!</button>");
       sGo.addEventListener("click", function () { G.localPassReady = true; render(); });
       passS.appendChild(sGo);
+      passS.appendChild(makeExitGameBtn());
       v.appendChild(passS);
       return;
     }
@@ -3033,6 +3096,7 @@ function renderGames(v) {
       var sFb = el("<div class='muted'></div>"); sFb.textContent = G.subFeedback;
       sPanel.appendChild(sFb);
     }
+    sPanel.appendChild(makeExitGameBtn());
     v.appendChild(sPanel);
 
     startSubwayAnimLoop(canvasEl);
@@ -3064,6 +3128,7 @@ function renderGames(v) {
       var aGo = el("<button type='button' class='btn primary'>Men " + aPlayer.name + "man, boshlash!</button>");
       aGo.addEventListener("click", function () { G.localPassReady = true; render(); });
       passA.appendChild(aGo);
+      passA.appendChild(makeExitGameBtn());
       v.appendChild(passA);
       return;
     }
@@ -3128,6 +3193,7 @@ function renderGames(v) {
     aPanel.appendChild(aAct);
 
     if (G.anaFeedback) { var afb = el("<div class='muted'></div>"); afb.textContent = G.anaFeedback; aPanel.appendChild(afb); }
+    aPanel.appendChild(makeExitGameBtn());
     v.appendChild(aPanel);
     return;
   }
@@ -3142,6 +3208,7 @@ function renderGames(v) {
       var mchGo = el("<button type='button' class='btn primary'>Men " + mchPlayer.name + "man, boshlash!</button>");
       mchGo.addEventListener("click", function () { G.localPassReady = true; render(); });
       passMch.appendChild(mchGo);
+      passMch.appendChild(makeExitGameBtn());
       v.appendChild(passMch);
       return;
     }
@@ -3205,6 +3272,7 @@ function renderGames(v) {
     });
     mchPanel.appendChild(pairGrid);
     if (G.matchFeedback) { var mfb = el("<div class='muted'></div>"); mfb.textContent = G.matchFeedback; mchPanel.appendChild(mfb); }
+    mchPanel.appendChild(makeExitGameBtn());
     v.appendChild(mchPanel);
     return;
   }
@@ -3219,6 +3287,7 @@ function renderGames(v) {
       var blkGo = el("<button type='button' class='btn primary'>Men " + bPlayer.name + "man, boshlash!</button>");
       blkGo.addEventListener("click", function () { G.localPassReady = true; render(); });
       passBlk.appendChild(blkGo);
+      passBlk.appendChild(makeExitGameBtn());
       v.appendChild(passBlk);
       return;
     }
@@ -3244,6 +3313,7 @@ function renderGames(v) {
     });
     blkPanel.appendChild(blkOpts);
     if (G.blkFeedback) { var bfb = el("<div class='muted'></div>"); bfb.textContent = G.blkFeedback; blkPanel.appendChild(bfb); }
+    blkPanel.appendChild(makeExitGameBtn());
     v.appendChild(blkPanel);
     return;
   }
@@ -3258,6 +3328,7 @@ function renderGames(v) {
       var dGo = el("<button type='button' class='btn primary'>Men " + dPlayer.name + "man, boshlash!</button>");
       dGo.addEventListener("click", function () { G.localPassReady = true; render(); });
       passDict.appendChild(dGo);
+      passDict.appendChild(makeExitGameBtn());
       v.appendChild(passDict);
       return;
     }
@@ -3287,6 +3358,7 @@ function renderGames(v) {
     });
     dPanel.appendChild(dOpts);
     if (G.dictFeedback) { var dfb = el("<div class='muted'></div>"); dfb.textContent = G.dictFeedback; dPanel.appendChild(dfb); }
+    dPanel.appendChild(makeExitGameBtn());
     v.appendChild(dPanel);
     return;
   }
@@ -3301,6 +3373,7 @@ function renderGames(v) {
       var cGo = el("<button type='button' class='btn primary'>Men " + cPlayer.name + "man, boshlash!</button>");
       cGo.addEventListener("click", function () { G.localPassReady = true; render(); });
       passCh.appendChild(cGo);
+      passCh.appendChild(makeExitGameBtn());
       v.appendChild(passCh);
       return;
     }
@@ -3314,18 +3387,29 @@ function renderGames(v) {
 
     if (!G.chainSeq.length) buildChainRound(wordsBySection(G.secId), G.chainRound);
     var cPanel = el("<div class='panel'></div>");
-    cPanel.appendChild(el("<div class='muted'>" + cPlayer.name + " · Bosqich " + G.chainRound + " / " + G.chainMaxRounds + " · " + G.chainSeq.length + " ta so'z</div>"));
+    cPanel.appendChild(el("<div class='muted'>" + cPlayer.name + " · Bosqich " + G.chainRound + " / " + G.chainMaxRounds + " · " + G.chainSeq.length + " ta g'alati voqea</div>"));
 
     if (G.chainShowWord) {
-      cPanel.appendChild(el("<div class='muted'>Quyidagi so'zlarni tartib bilan yodda saqlang (xayolan joylashtiring):</div>"));
-      var seqRow = el("<div class='row'></div>");
+      cPanel.appendChild(el("<div class='muted'>Har bir so'zdagi g'alati sahnani xayolingizda jonlantiring va ketma-ketlikni eslab qoling:</div>"));
+      var seqList = el("<div class='list'></div>");
       G.chainSeq.forEach(function (cw, cIdx) {
-        var cc = el("<div class='chain-chip'></div>");
-        cc.textContent = (cIdx + 1) + ". " + cw.en + " — " + cw.uz.split(/[,;/]+/)[0].trim();
-        seqRow.appendChild(cc);
+        var cc = el("<div class='chain-card'></div>");
+        var topRow = el("<div class='row' style='justify-content:space-between'></div>");
+        var titleEl = el("<span class='chain-title'></span>");
+        titleEl.textContent = (cIdx + 1) + ". " + cw.en + " — " + cw.uz.split(/[,;/]+/)[0].trim();
+        var spC = el("<button type='button' class='small-btn'>🔊</button>");
+        spC.addEventListener("click", function () { speak(cw.en); });
+        topRow.appendChild(titleEl);
+        topRow.appendChild(spC);
+
+        var storyEl = el("<div class='chain-story'></div>");
+        storyEl.textContent = G.chainStories[cIdx] || makeWeirdStory(cw, cIdx);
+        cc.appendChild(topRow);
+        cc.appendChild(storyEl);
+        seqList.appendChild(cc);
       });
-      cPanel.appendChild(seqRow);
-      var hideBtn = el("<button type='button' class='btn primary'>Yodladim, so'zlarni yashirish!</button>");
+      cPanel.appendChild(seqList);
+      var hideBtn = el("<button type='button' class='btn primary'>Voqealarni esladim, yashirish!</button>");
       hideBtn.addEventListener("click", function () { G.chainShowWord = false; G.chainInput = []; render(); });
       cPanel.appendChild(hideBtn);
     } else {
@@ -3347,9 +3431,14 @@ function renderGames(v) {
         choiceOpts.appendChild(ob);
       });
       cPanel.appendChild(choiceOpts);
+
+      var peekStoryBtn = el("<button type='button' class='small-btn'>Voqealarni yana 1 marta ko'rish</button>");
+      peekStoryBtn.addEventListener("click", function () { G.chainShowWord = true; G.chainInput = []; render(); });
+      cPanel.appendChild(peekStoryBtn);
     }
 
     if (G.chainFeedback) { var cfb = el("<div class='muted'></div>"); cfb.textContent = G.chainFeedback; cPanel.appendChild(cfb); }
+    cPanel.appendChild(makeExitGameBtn());
     v.appendChild(cPanel);
     return;
   }
