@@ -141,6 +141,8 @@ select { font: inherit; font-size: 0.875rem; padding: 8px 10px; border-radius: 9
 .lane-btn:hover { transform: translateY(-2px); border-color: var(--accent); }
 .lane-btn .lname { font-size: 0.75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .lane-btn .lval { font-weight: 700; font-size: 0.95rem; overflow-wrap: anywhere; }
+.subway-stage-wrap { position: relative; border-radius: 16px; overflow: hidden; border: 2px solid var(--line); background: #0B1620; touch-action: pan-y; }
+.subway-canvas { display: block; width: 100%; height: 220px; }
 </style>
 </head>
 <body>
@@ -198,6 +200,7 @@ var S = {
   unknown: [],
   autospeak: true,
   cur: "all",
+  subwayBest: 0,
   sections: [
     { id: "listening", name: "Listening" },
     { id: "reading", name: "Reading" },
@@ -224,6 +227,7 @@ try {
     if (Array.isArray(p.unknown)) S.unknown = p.unknown;
     if (typeof p.autospeak === "boolean") S.autospeak = p.autospeak;
     if (typeof p.cur === "string") S.cur = p.cur;
+    if (typeof p.subwayBest === "number") S.subwayBest = p.subwayBest;
     if (Array.isArray(p.sections)) {
       var parsedSecs = p.sections.filter(function (s) { return s && typeof s.id === "string" && typeof s.name === "string" && s.name.trim() !== ""; });
       S.sections.forEach(function (defSec) {
@@ -616,7 +620,12 @@ WORDS.forEach(function (w) {
 if (S.cur !== "all" && !secById(S.cur)) S.cur = "all";
 
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ known: S.known, unknown: S.unknown, autospeak: S.autospeak, cur: S.cur, sections: S.sections, words: WORDS })); } catch (e) {}
+  try {
+    localStorage.setItem(KEY, JSON.stringify({
+      known: S.known, unknown: S.unknown, autospeak: S.autospeak,
+      cur: S.cur, subwayBest: S.subwayBest, sections: S.sections, words: WORDS
+    }));
+  } catch (e) {}
 }
 function inSec(w) { return S.cur === "all" || w.sec === S.cur; }
 function scoped() { return WORDS.filter(inSec); }
@@ -672,6 +681,7 @@ function sourceWords(src) {
 
 function setTab(t) {
   tab = t;
+  stopSubwayAnim();
   document.querySelectorAll(".tab").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === t ? "true" : "false"); });
   render();
 }
@@ -999,11 +1009,11 @@ function renderList(v) {
   v.appendChild(rs);
 }
 
-/* ---------- Multiplayer Games ---------- */
+/* ---------- Multiplayer & Solo Games ---------- */
 var G = {
   screen: "lobby", // lobby | waiting | playing | finished
   gameType: "race", // race | cards | buckshot | mafia | subway
-  connMode: "online", // online | local
+  connMode: "local", // online | local
   role: "host", // host | guest
   myName: "",
   myId: "p_" + Math.random().toString(36).slice(2, 8),
@@ -1014,7 +1024,7 @@ var G = {
   cardsPerPlayer: 5,
   cardLang: "random", // en | uz | random
   startLives: 3,
-  localNames: ["1-o'yinchi", "2-o'yinchi", "3-o'yinchi"],
+  localNames: ["1-o'yinchi"],
   players: [],
   peer: null,
   hostConn: null,
@@ -1047,17 +1057,249 @@ var G = {
   // Game 4 (Mafia)
   mafiaRound: 1,
   mafiaPhase: "discuss", // discuss | vote | reveal
-  mafiaWord: null, // { en, uz }
+  mafiaWord: null,
   mafiaClueDraft: "",
-  mafiaClues: [], // { playerId, playerName, clue }
-  mafiaVotes: {}, // voterId -> targetId
+  mafiaClues: [],
+  mafiaVotes: {},
   mafiaWinner: "",
-  // Game 5 (Subway Surfers 3-Lane)
+  // Game 5 (Subway Surfers 3-Lane + Canvas Animation)
   subRound: 1,
-  subMaxRounds: 10,
-  subPrompt: null, // { word, lanes: [{ lane, text, isCorrect }] }
+  subMaxRounds: 12,
+  subPrompt: null,
   subFeedback: ""
 };
+
+/* Subway Canvas Animation State */
+var SUB_ANIM = {
+  raf: null,
+  lastTs: 0,
+  trackScroll: 0,
+  runnerLane: 1,
+  runnerVisualX: 0.5, // 0..1 normalized
+  jumpTimer: 0,
+  shakeTimer: 0,
+  runPhase: 0,
+  particles: []
+};
+
+function stopSubwayAnim() {
+  if (SUB_ANIM.raf) {
+    cancelAnimationFrame(SUB_ANIM.raf);
+    SUB_ANIM.raf = null;
+  }
+}
+
+function triggerSubwayAnim(laneIdx, isGood, labelText) {
+  SUB_ANIM.runnerLane = laneIdx;
+  if (isGood) {
+    SUB_ANIM.jumpTimer = 0.42;
+  } else {
+    SUB_ANIM.shakeTimer = 0.35;
+  }
+  var laneNorms = [1 / 6, 3 / 6, 5 / 6];
+  var px = laneNorms[laneIdx] || 0.5;
+  for (var i = 0; i < 14; i++) {
+    var ang = (Math.PI * 2 * i) / 14 + Math.random() * 0.3;
+    var spd = 45 + Math.random() * 90;
+    SUB_ANIM.particles.push({
+      nx: px,
+      ny: 0.72,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 35,
+      life: 0.55 + Math.random() * 0.25,
+      maxLife: 0.8,
+      color: isGood ? "#3FC1CC" : "#FF6B5B",
+      txt: i === 0 ? labelText : ""
+    });
+  }
+}
+
+function startSubwayAnimLoop(canvas) {
+  stopSubwayAnim();
+  if (!canvas) return;
+  SUB_ANIM.lastTs = performance.now();
+
+  function step(now) {
+    if (!document.body.contains(canvas)) {
+      stopSubwayAnim();
+      return;
+    }
+    var dt = Math.min(0.05, (now - SUB_ANIM.lastTs) / 1000);
+    SUB_ANIM.lastTs = now;
+
+    var dpr = window.devicePixelRatio || 1;
+    var cssW = canvas.clientWidth || 560;
+    var cssH = canvas.clientHeight || 220;
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+    }
+
+    var ctx = canvas.getContext("2d");
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    var laneNorms = [1 / 6, 3 / 6, 5 / 6];
+    var targetNorm = laneNorms[SUB_ANIM.runnerLane] || 0.5;
+    SUB_ANIM.runnerVisualX += (targetNorm - SUB_ANIM.runnerVisualX) * Math.min(1, dt * 16);
+
+    var speed = 190 + Math.min(180, (G.subRound - 1) * 14);
+    SUB_ANIM.trackScroll = (SUB_ANIM.trackScroll + speed * dt) % 36;
+    SUB_ANIM.runPhase += dt * (11 + G.subRound * 0.4);
+    if (SUB_ANIM.jumpTimer > 0) SUB_ANIM.jumpTimer = Math.max(0, SUB_ANIM.jumpTimer - dt);
+    if (SUB_ANIM.shakeTimer > 0) SUB_ANIM.shakeTimer = Math.max(0, SUB_ANIM.shakeTimer - dt);
+
+    if (SUB_ANIM.shakeTimer > 0) {
+      var mag = SUB_ANIM.shakeTimer * 18;
+      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
+
+    // Background & 3 lanes
+    ctx.fillStyle = "#0D1A24";
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    var laneW = cssW / 3;
+    for (var l = 0; l < 3; l++) {
+      var lx = l * laneW;
+      ctx.fillStyle = l === SUB_ANIM.runnerLane ? "rgba(63, 193, 204, 0.11)" : (l % 2 === 0 ? "#122330" : "#152836");
+      ctx.fillRect(lx + 3, 0, laneW - 6, cssH);
+
+      // Rail lines
+      ctx.strokeStyle = "#294354";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lx + laneW * 0.28, 0); ctx.lineTo(lx + laneW * 0.28, cssH);
+      ctx.moveTo(lx + laneW * 0.72, 0); ctx.lineTo(lx + laneW * 0.72, cssH);
+      ctx.stroke();
+
+      // Moving railway sleepers
+      ctx.strokeStyle = "rgba(148, 175, 192, 0.22)";
+      ctx.lineWidth = 3;
+      for (var sy = -36 + SUB_ANIM.trackScroll; sy < cssH + 36; sy += 36) {
+        ctx.beginPath();
+        ctx.moveTo(lx + laneW * 0.2, sy);
+        ctx.lineTo(lx + laneW * 0.8, sy);
+        ctx.stroke();
+      }
+    }
+
+    // Animated obstacles / target badges scrolling down
+    var waveY = ((now * 0.09) % (cssH * 0.52)) + 16;
+    if (G.subPrompt && G.subPrompt.lanes) {
+      for (var oi = 0; oi < 3; oi++) {
+        var ox = oi * laneW + laneW * 0.5;
+        var isRight = G.subPrompt.lanes[oi].isCorrect;
+        ctx.save();
+        ctx.translate(ox, waveY);
+        if (isRight) {
+          var pulse = 1 + Math.sin(now * 0.008) * 0.08;
+          ctx.scale(pulse, pulse);
+          ctx.fillStyle = "rgba(85, 208, 131, 0.22)";
+          ctx.strokeStyle = "#55D083";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-24, -14, 48, 28, 8);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#E8F0F4";
+          ctx.font = "700 11px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("YO'L", 0, 1);
+        } else {
+          ctx.fillStyle = "rgba(255, 107, 91, 0.25)";
+          ctx.strokeStyle = "#FF6B5B";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-26, -12, 52, 24, 6);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#FF9B8F";
+          ctx.font = "700 10px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("TO'SIQ", 0, 1);
+        }
+        ctx.restore();
+      }
+    }
+
+    // Runner character with run cycle + jump scale
+    var rx = SUB_ANIM.runnerVisualX * cssW;
+    var ry = cssH * 0.76;
+    var jumpLift = SUB_ANIM.jumpTimer > 0 ? Math.sin((1 - SUB_ANIM.jumpTimer / 0.42) * Math.PI) * 26 : 0;
+    var jumpScale = SUB_ANIM.jumpTimer > 0 ? 1 + Math.sin((1 - SUB_ANIM.jumpTimer / 0.42) * Math.PI) * 0.2 : 1;
+    var legSwing = Math.sin(SUB_ANIM.runPhase) * 9;
+    var bob = Math.abs(Math.cos(SUB_ANIM.runPhase)) * 3;
+
+    // Shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+    ctx.beginPath();
+    ctx.ellipse(rx, ry + 14, 16 / jumpScale, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(rx, ry - jumpLift - bob);
+    ctx.scale(jumpScale, jumpScale);
+
+    // Legs
+    ctx.strokeStyle = "#38BDF8";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-4, 2); ctx.lineTo(-4 - legSwing * 0.5, 13);
+    ctx.moveTo(4, 2); ctx.lineTo(4 + legSwing * 0.5, 13);
+    ctx.stroke();
+
+    // Torso
+    ctx.fillStyle = "#3FC1CC";
+    ctx.beginPath();
+    ctx.roundRect(-9, -11, 18, 15, 5);
+    ctx.fill();
+
+    // Head
+    ctx.fillStyle = "#FDE68A";
+    ctx.beginPath();
+    ctx.arc(0, -18, 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cap / headband
+    ctx.fillStyle = "#F97316";
+    ctx.beginPath();
+    ctx.arc(0, -20, 8, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Particles & floating score text
+    for (var pi = SUB_ANIM.particles.length - 1; pi >= 0; pi--) {
+      var pt = SUB_ANIM.particles[pi];
+      pt.life -= dt;
+      if (pt.life <= 0) {
+        SUB_ANIM.particles.splice(pi, 1);
+        continue;
+      }
+      pt.nx += (pt.vx * dt) / cssW;
+      pt.ny += (pt.vy * dt) / cssH;
+      var alpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.nx * cssW, pt.ny * cssH, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      if (pt.txt) {
+        ctx.font = "700 13px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(pt.txt, pt.nx * cssW, pt.ny * cssH - 10);
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+    SUB_ANIM.raf = requestAnimationFrame(step);
+  }
+
+  SUB_ANIM.raf = requestAnimationFrame(step);
+}
 
 function normText(s) {
   return (s || "").toLowerCase().replace(/[‘’`´']/g, "'").replace(/\(.*?\)/g, " ").replace(/\s+/g, " ").trim();
@@ -1077,6 +1319,7 @@ function checkCardAnswer(card, input) {
 }
 
 function cleanupPeer() {
+  stopSubwayAnim();
   if (G.timerInt) { clearInterval(G.timerInt); G.timerInt = null; }
   try { if (G.hostConn) G.hostConn.close(); } catch (e) {}
   Object.keys(G.guestConns).forEach(function (k) { try { G.guestConns[k].close(); } catch (e) {} });
@@ -1151,7 +1394,7 @@ function applyRemoteState(msg) {
   G.mafiaVotes = msg.mafiaVotes || {};
   G.mafiaWinner = msg.mafiaWinner || "";
   G.subRound = msg.subRound || 1;
-  G.subMaxRounds = msg.subMaxRounds || 10;
+  G.subMaxRounds = msg.subMaxRounds || 12;
   G.subPrompt = msg.subPrompt || null;
 
   if (G.screen === "playing" && G.gameType === "race" && !G.raceCur) {
@@ -1207,7 +1450,7 @@ function openOnlineRoom() {
   G.myName = name;
   cleanupPeer();
   if (typeof Peer === "undefined") {
-    toast("PeerJS yuklanmadi. '1 qurilmada' rejimidan foydalaning.");
+    toast("PeerJS yuklanmadi. '1 qurilmada / Yakka' rejimidan foydalaning.");
     return;
   }
   var code = Math.floor(1000 + Math.random() * 9000).toString();
@@ -1357,7 +1600,7 @@ function startMultiGame() {
     toast("Bu bo'limda kamida 4 ta so'z bo'lishi kerak");
     return;
   }
-  var minPlayers = (G.gameType === "mafia") ? 3 : 2;
+  var minPlayers = (G.gameType === "mafia") ? 3 : 1;
   if (G.connMode === "local") {
     var validNames = G.localNames.map(cleanName).filter(Boolean);
     if (validNames.length < minPlayers) {
@@ -1373,8 +1616,9 @@ function startMultiGame() {
       };
     });
   } else {
-    if (G.players.length < minPlayers) {
-      toast("Kamida " + minPlayers + " ta o'yinchi xonaga kirishi kerak");
+    var onlineMin = (G.gameType === "mafia") ? 3 : 2;
+    if (G.players.length < onlineMin) {
+      toast("Onlayn xonada kamida " + onlineMin + " ta o'yinchi bo'lishi kerak");
       return;
     }
     G.players.forEach(function (p) {
@@ -1389,7 +1633,7 @@ function startMultiGame() {
   G.pendingAttack = null;
   G.selectedCardIdx = -1;
   G.answerDraft = "";
-  G.localPassReady = false;
+  G.localPassReady = (G.connMode === "local" && G.players.length === 1);
 
   if (G.gameType === "race") {
     var mins = Math.max(1, Math.min(30, parseInt(G.minutes, 10) || 5));
@@ -1397,6 +1641,11 @@ function startMultiGame() {
     if (G.connMode === "local") {
       G.turnIdx = 0;
       G.screen = "playing";
+      if (G.players.length === 1) {
+        G.endTime = Date.now() + mins * 60000;
+        nextRaceQuestion();
+        startRaceTimer();
+      }
       render();
     } else {
       G.endTime = Date.now() + mins * 60000;
@@ -1447,6 +1696,9 @@ function startMultiGame() {
     G.subRound = 1;
     G.subFeedback = "";
     G.turnIdx = 0;
+    SUB_ANIM.runnerLane = 1;
+    SUB_ANIM.runnerVisualX = 0.5;
+    SUB_ANIM.particles = [];
     buildSubwayPrompt(pool);
     G.screen = "playing";
     broadcastState();
@@ -1538,7 +1790,7 @@ function processCardSend(fromId, cardIdx, toId) {
   G.selectedCardIdx = -1;
   G.targetPlayerId = "";
   G.answerDraft = "";
-  G.localPassReady = false;
+  G.localPassReady = (G.connMode === "local" && G.players.length === 1);
   G.lastEventMsg = sender.name + " → " + target.name + " ga karta jo'natdi!";
   broadcastState();
   if (tab === "games") render();
@@ -1559,7 +1811,7 @@ function processCardDefend(defenderId, ansText) {
   }
   G.pendingAttack = null;
   G.answerDraft = "";
-  G.localPassReady = false;
+  G.localPassReady = (G.connMode === "local" && G.players.length === 1);
 
   var totalLeft = G.players.reduce(function (acc, p) { return acc + p.hand.length; }, 0);
   if (totalLeft === 0) {
@@ -1582,7 +1834,7 @@ function processCardDefend(defenderId, ansText) {
 
 function advanceBuckshotTurn(keepTurn) {
   var alive = G.players.filter(function (p) { return p.hp > 0; });
-  if (alive.length <= 1) {
+  if (alive.length <= 0 || (G.players.length > 1 && alive.length <= 1)) {
     G.screen = "finished";
     return;
   }
@@ -1634,7 +1886,7 @@ function processBuckshotItem(playerId, itemKey) {
     if (pl.hp < pl.maxHp) pl.hp++;
     G.lastEventMsg = pl.name + " jonini tikladi (hozir " + pl.hp + "/" + pl.maxHp + " jon).";
   }
-  G.localPassReady = false;
+  G.localPassReady = (G.connMode === "local" && G.players.length === 1);
   broadcastState();
   if (tab === "games") render();
 }
@@ -1649,7 +1901,7 @@ function processBuckshotShoot(shooterId, targetId) {
   var dmg = G.bsDoubleActive ? 2 : 1;
   G.bsDoubleActive = false;
   G.bsPeekedTruth = null;
-  G.localPassReady = false;
+  G.localPassReady = (G.connMode === "local" && G.players.length === 1);
 
   var selfShot = (shooter.id === target.id);
   var wordLabel = "«" + shell.en + " — " + shell.shownUz + "»";
@@ -1731,16 +1983,31 @@ function processSubwayLane(playerId, laneIdx) {
     pl.combo = (pl.combo || 0) + 1;
     var pts = 10 + (pl.combo > 1 ? (pl.combo - 1) * 5 : 0);
     pl.score += pts;
+    if (pl.score > S.subwayBest) {
+      S.subwayBest = pl.score;
+      save();
+    }
     G.subFeedback = pl.name + ": " + chosen.lane + " — TO'G'RI! (+" + pts + " ball, kombo x" + pl.combo + ")";
+    triggerSubwayAnim(laneIdx, true, "+" + pts);
   } else {
     pl.combo = 0;
     pl.wrong++;
     pl.hp = Math.max(0, pl.hp - 1);
     G.subFeedback = pl.name + ": " + chosen.lane + " — XATO! To'siqqa urildingiz (-1 jon). To'g'ri tarjima: " + G.subPrompt.fullUz;
+    triggerSubwayAnim(laneIdx, false, "-1 ❤️");
   }
 
   if (G.connMode === "local") {
-    if (G.turnIdx + 1 < G.players.length) {
+    if (G.players.length === 1) {
+      if (pl.hp <= 0 || G.subRound >= G.subMaxRounds) {
+        stopSubwayAnim();
+        G.screen = "finished";
+        render();
+        return;
+      }
+      G.subRound++;
+      buildSubwayPrompt(wordsBySection(G.secId));
+    } else if (G.turnIdx + 1 < G.players.length) {
       G.turnIdx++;
       G.localPassReady = false;
     } else {
@@ -1748,6 +2015,7 @@ function processSubwayLane(playerId, laneIdx) {
       G.subRound++;
       G.localPassReady = false;
       if (G.subRound > G.subMaxRounds) {
+        stopSubwayAnim();
         G.screen = "finished";
         render();
         return;
@@ -1757,6 +2025,7 @@ function processSubwayLane(playerId, laneIdx) {
   } else {
     G.subRound++;
     if (G.subRound > G.subMaxRounds) {
+      stopSubwayAnim();
       G.screen = "finished";
       broadcastState();
       render();
@@ -1769,8 +2038,10 @@ function processSubwayLane(playerId, laneIdx) {
 }
 
 function renderGames(v) {
+  stopSubwayAnim();
+
   if (G.screen === "lobby") {
-    var p = el("<div class='panel'><strong>Multiplayer O'yinlar</strong><p class='muted' style='margin:0'>2 yoki undan ko'p o'yinchi bilan so'z boyligi bo'yicha bellashing.</p></div>");
+    var p = el("<div class='panel'><strong>Multiplayer &amp; Yakka O'yinlar</strong><p class='muted' style='margin:0'>1 kishi yakka rekord uchun yoki 2+ o'yinchi bilan so'z boyligi bo'yicha bellashing.</p></div>");
 
     p.appendChild(el("<div class='muted'>1. O'yin turini tanlang</div>"));
     p.appendChild(chips([
@@ -1779,24 +2050,30 @@ function renderGames(v) {
       ["buckshot", "3. Buckshot Roulette"],
       ["mafia", "4. Mafia"],
       ["subway", "5. Subway Surfers"]
-    ], G.gameType, function (gt) { G.gameType = gt; render(); }));
+    ], G.gameType, function (gt) {
+      G.gameType = gt;
+      if (gt === "mafia" && G.connMode === "local" && G.localNames.length < 3) {
+        G.localNames = ["1-o'yinchi", "2-o'yinchi", "3-o'yinchi"];
+      }
+      render();
+    }));
 
     if (G.gameType === "race") {
       p.appendChild(el("<p class='muted' style='margin:0'>Belgilangan daqiqa ichida kim eng ko'p to'g'ri so'z topsa va yuqori foiz (%) ko'rsatsa, o'sha yutadi.</p>"));
     } else if (G.gameType === "cards") {
-      p.appendChild(el("<p class='muted' style='margin:0'>Har bir o'yinchiga kartalar bo'lib beriladi. Random tartibda bir-biringizga karta tashlaysiz, qabul qilgan kishi tarjimasini yozishi shart!</p>"));
+      p.appendChild(el("<p class='muted' style='margin:0'>Har bir o'yinchiga kartalar bo'lib beriladi. Bir-biringizga karta tashlaysiz, qabul qilgan kishi tarjimasini yozishi shart!</p>"));
     } else if (G.gameType === "buckshot") {
       p.appendChild(el("<p class='muted' style='margin:0'>Miltiqqa to'g'ri va xato tarjmali so'z-patronlar solinadi. Xato so'zda o'zingizga otsangiz zarar qilmaydi; to'g'ri so'zda raqibga otsangiz jonini oladi!</p>"));
     } else if (G.gameType === "mafia") {
       p.appendChild(el("<p class='muted' style='margin:0'>Kamida 3 o'yinchi. Fuqarolar haqiqiy so'zni biladi, Mafiya esa bildirmasdan ishora yozadi. Ovoz berish orqali Mafiyani toping!</p>"));
     } else {
-      p.appendChild(el("<p class='muted' style='margin:0'>3 ta yo'lak (Chap / O'rta / O'ng) — so'zning to'g'ri tarjimasi turgan yo'lakni tanlab ball va kombo yig'ing!</p>"));
+      p.appendChild(el("<p class='muted' style='margin:0'>1 kishi yoki ko'p kishi: animatsiyali 3 yo'lakli yugurish o'yini! To'g'ri tarjima yo'lagini tanlab ball va kombo yig'ing (Rekord: " + S.subwayBest + " ball).</p>"));
     }
 
-    p.appendChild(el("<div class='muted'>2. Qanday o'ynaysiz?</div>"));
+    p.appendChild(el("<div class='muted'>2. Rejimni tanlang</div>"));
     p.appendChild(chips([
-      ["online", "Xona kodi orqali (2+ qurilma)"],
-      ["local", "1 qurilmada (Navbatma-navbat)"]
+      ["local", "1 qurilmada (1 kishi yoki navbatma-navbat)"],
+      ["online", "Xona kodi orqali (2+ qurilma)"]
     ], G.connMode, function (cm) { G.connMode = cm; render(); }));
 
     p.appendChild(el("<label class='muted' for='g-sec'>3. Qaysi bo'lim so'zlari bilan o'ynaysiz?</label>"));
@@ -1846,14 +2123,14 @@ function renderGames(v) {
     }
 
     if (G.connMode === "local") {
-      p.appendChild(el("<div class='muted'>O'yinchilar ro'yxati</div>"));
+      p.appendChild(el("<div class='muted'>O'yinchilar ro'yxati (1 kishi ham o'ynay oladi)</div>"));
       G.localNames.forEach(function (nm, idx) {
         var r = el("<div class='row' style='flex-wrap:nowrap'></div>");
         var inp = el("<input type='text' placeholder=\"" + (idx + 1) + "-o'yinchi ismi\">");
         inp.value = nm;
         inp.addEventListener("input", function () { G.localNames[idx] = inp.value; });
         r.appendChild(inp);
-        if (G.localNames.length > 2) {
+        if (G.localNames.length > 1) {
           var rm = el("<button type='button' class='small-btn'>X</button>");
           rm.addEventListener("click", function () { G.localNames.splice(idx, 1); render(); });
           r.appendChild(rm);
@@ -2011,7 +2288,7 @@ function renderGames(v) {
     var viewerId = G.connMode === "local" ? activeTurnId : G.myId;
     var viewer = G.players.filter(function (p) { return p.id === viewerId; })[0] || G.players[0];
 
-    if (G.connMode === "local" && !G.localPassReady) {
+    if (G.connMode === "local" && G.players.length > 1 && !G.localPassReady) {
       var passC = el("<div class='panel' style='text-align:center'></div>");
       passC.appendChild(el("<div class='muted'>" + (G.pendingAttack ? "Himoyalanish navbati!" : "Karta tashlash navbati!") + "</div>"));
       passC.appendChild(el("<div class='q'>" + viewer.name + "</div>"));
@@ -2044,7 +2321,7 @@ function renderGames(v) {
       var atk = G.pendingAttack;
       var atkPanel = el("<div class='panel'></div>");
       if (atk.toId === viewerId) {
-        atkPanel.appendChild(el("<div><strong>Sizga karta keldi!</strong> <span class='muted'>(" + atk.fromName + " yubordi)</span></div>"));
+        atkPanel.appendChild(el("<div><strong>Kartani tarjima qiling!</strong> <span class='muted'>(" + atk.fromName + " yubordi)</span></div>"));
         var cBox = el("<div class='gcard selected' style='cursor:default'><span class='glang'>" + (atk.card.showLang === "en" ? "Inglizcha so'z — O'zbekchasini yozing" : "O'zbekcha ma'no — Inglizchasini yozing") + "</span><div class='gword' style='font-size:1.5rem'></div></div>");
         cBox.querySelector(".gword").textContent = atk.card.showLang === "en" ? atk.card.en : atk.card.uz;
         atkPanel.appendChild(cBox);
@@ -2092,7 +2369,10 @@ function renderGames(v) {
       if (G.selectedCardIdx > -1 && viewer.hand[G.selectedCardIdx]) {
         mainP.appendChild(el("<div class='muted'><strong>Kimga jo'natasiz?</strong></div>"));
         var targetsRow = el("<div class='row'></div>");
-        G.players.filter(function (p) { return p.id !== viewerId; }).forEach(function (tp) {
+        var candidates = G.players.length > 1
+          ? G.players.filter(function (p) { return p.id !== viewerId; })
+          : G.players;
+        candidates.forEach(function (tp) {
           var tb = el("<button type='button' class='btn primary grow'>Jo'natish → " + tp.name + "</button>");
           tb.addEventListener("click", function () {
             if (G.connMode === "local" || G.role === "host") {
@@ -2130,7 +2410,7 @@ function renderGames(v) {
     var bsShooter = G.players.filter(function (p) { return p.id === bsShooterId; })[0] || G.players[0];
     var bsViewer = G.players.filter(function (p) { return p.id === bsViewerId; })[0] || bsShooter;
 
-    if (G.connMode === "local" && !G.localPassReady) {
+    if (G.connMode === "local" && G.players.length > 1 && !G.localPassReady) {
       var passB = el("<div class='panel' style='text-align:center'></div>");
       passB.appendChild(el("<div class='muted'>" + G.bsRound + "-raund · Navbat</div>"));
       passB.appendChild(el("<div class='q'>" + bsShooter.name + "</div>"));
@@ -2384,7 +2664,7 @@ function renderGames(v) {
   if (G.screen === "playing" && G.gameType === "subway") {
     var subCurPlayer = G.connMode === "local" ? G.players[G.turnIdx] : (G.players.filter(function (p) { return p.id === G.myId; })[0] || G.players[0]);
 
-    if (G.connMode === "local" && !G.localPassReady) {
+    if (G.connMode === "local" && G.players.length > 1 && !G.localPassReady) {
       var passS = el("<div class='panel' style='text-align:center'></div>");
       passS.appendChild(el("<div class='muted'>" + G.subRound + "-bosqich · Subway Surfers</div>"));
       passS.appendChild(el("<div class='q'>" + subCurPlayer.name + "</div>"));
@@ -2405,6 +2685,7 @@ function renderGames(v) {
       for (var h = 0; h < pl.maxHp; h++) hStr += (h < pl.hp ? "❤️" : "🖤");
       sTop.appendChild(el("<span class='p-tag" + (pl.id === subCurPlayer.id ? " active" : "") + "'>" + pl.name + ": " + pl.score + " ball " + hStr + "</span>"));
     });
+    sTop.appendChild(el("<span class='pill good'>Rekord: " + S.subwayBest + "</span>"));
     v.appendChild(sTop);
 
     if (!G.subPrompt) buildSubwayPrompt(wordsBySection(G.secId));
@@ -2416,32 +2697,61 @@ function renderGames(v) {
     wHead.appendChild(spS);
     sPanel.appendChild(wHead);
 
+    var stageWrap = el("<div class='subway-stage-wrap'><canvas class='subway-canvas'></canvas></div>");
+    var canvasEl = stageWrap.querySelector("canvas");
+    sPanel.appendChild(stageWrap);
+
     var lanesEl = el("<div class='lanes-grid'></div>");
+    function pickLane(lIdx) {
+      if (!G.subPrompt || !G.subPrompt.lanes[lIdx]) return;
+      if (G.connMode === "local" || G.role === "host") {
+        processSubwayLane(subCurPlayer.id, lIdx);
+      } else if (G.hostConn && G.hostConn.open) {
+        G.hostConn.send({ type: "sub_lane", playerId: subCurPlayer.id, laneIdx: lIdx });
+      }
+    }
+
     G.subPrompt.lanes.forEach(function (ln, lIdx) {
       var lb = el("<button type='button' class='lane-btn'><span class='lname'></span><span class='lval'></span></button>");
       lb.querySelector(".lname").textContent = ln.lane;
       lb.querySelector(".lval").textContent = ln.text;
-      lb.addEventListener("click", function () {
-        if (G.connMode === "local" || G.role === "host") {
-          processSubwayLane(subCurPlayer.id, lIdx);
-        } else if (G.hostConn && G.hostConn.open) {
-          G.hostConn.send({ type: "sub_lane", playerId: subCurPlayer.id, laneIdx: lIdx });
-        }
-      });
+      lb.addEventListener("click", function () { pickLane(lIdx); });
       lanesEl.appendChild(lb);
     });
     sPanel.appendChild(lanesEl);
+
+    sPanel.appendChild(el("<div class='muted'>Boshqaruv: yo'lakni bosing, suring (swipe) yoki klaviaturada 1/2/3 yoxud ←/↓/→ tugmalarini bosing.</div>"));
 
     if (G.subFeedback) {
       var sFb = el("<div class='muted'></div>"); sFb.textContent = G.subFeedback;
       sPanel.appendChild(sFb);
     }
     v.appendChild(sPanel);
+
+    startSubwayAnimLoop(canvasEl);
+
+    var touchStartX = null;
+    stageWrap.addEventListener("touchstart", function (e) {
+      if (e.touches && e.touches.length) touchStartX = e.touches[0].clientX;
+    }, { passive: true });
+    stageWrap.addEventListener("touchend", function (e) {
+      if (touchStartX === null || !e.changedTouches || !e.changedTouches.length) return;
+      var dx = e.changedTouches[0].clientX - touchStartX;
+      touchStartX = null;
+      if (Math.abs(dx) > 28) {
+        var nextLane = dx < 0 ? Math.max(0, SUB_ANIM.runnerLane - 1) : Math.min(2, SUB_ANIM.runnerLane + 1);
+        SUB_ANIM.runnerLane = nextLane;
+        pickLane(nextLane);
+      }
+    }, { passive: true });
     return;
   }
 
   if (G.screen === "finished") {
     var fp = el("<div class='panel'><div class='score'>O'yin tugadi!</div></div>");
+    if (G.gameType === "subway") {
+      fp.appendChild(el("<div class='pill good'>Eng yuqori rekord: " + S.subwayBest + " ball</div>"));
+    }
     var sorted = G.players.slice().sort(function (a, b) {
       if (G.gameType === "race") {
         if (b.score !== a.score) return b.score - a.score;
@@ -2481,10 +2791,13 @@ function renderGames(v) {
       if (G.connMode === "online") {
         G.screen = "waiting";
         if (G.role === "host") broadcastState();
+        render();
+      } else if (G.players.length === 1) {
+        startMultiGame();
       } else {
         G.screen = "lobby";
+        render();
       }
-      render();
     });
     var exitBtn = el("<button type='button' class='btn grow'>Asosiy menyu</button>");
     exitBtn.addEventListener("click", function () {
@@ -2497,6 +2810,26 @@ function renderGames(v) {
     v.appendChild(fp);
   }
 }
+
+document.addEventListener("keydown", function (e) {
+  if (tab !== "games" || G.screen !== "playing" || G.gameType !== "subway") return;
+  if (G.connMode === "local" && G.players.length > 1 && !G.localPassReady) return;
+  var subCurPlayer = G.connMode === "local" ? G.players[G.turnIdx] : (G.players.filter(function (p) { return p.id === G.myId; })[0] || G.players[0]);
+  if (!subCurPlayer) return;
+  var lane = -1;
+  if (e.key === "1" || e.key === "ArrowLeft" || e.key.toLowerCase() === "a") lane = 0;
+  else if (e.key === "2" || e.key === "ArrowDown" || e.key.toLowerCase() === "s") lane = 1;
+  else if (e.key === "3" || e.key === "ArrowRight" || e.key.toLowerCase() === "d") lane = 2;
+  if (lane > -1) {
+    e.preventDefault();
+    SUB_ANIM.runnerLane = lane;
+    if (G.connMode === "local" || G.role === "host") {
+      processSubwayLane(subCurPlayer.id, lane);
+    } else if (G.hostConn && G.hostConn.open) {
+      G.hostConn.send({ type: "sub_lane", playerId: subCurPlayer.id, laneIdx: lane });
+    }
+  }
+});
 
 /* ---------- Add words and sections ---------- */
 function parseWords(text) {
