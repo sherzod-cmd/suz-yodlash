@@ -13,8 +13,9 @@
 <style>body{margin:0}</style>
 <title>So'z Yodlash</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
-/* Layout: single column app. Section chips on top scope every tab (cards, test, list, add). */
+/* Layout: single column app. Section chips on top scope every tab (cards, test, list, games, add). */
 :root {
   --bg: #F2F5F7;
   --surface: #FFFFFF;
@@ -57,8 +58,8 @@ h1 { font-family: var(--font-display); font-size: 1.5rem; margin: 0; letter-spac
 .pill { padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
 .pill.good { background: var(--good-bg); color: var(--good); }
 .pill.bad { background: var(--bad-bg); color: var(--bad); }
-.tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--surface-2); padding: 4px; border-radius: 12px; }
-.tab { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 0.875rem; font-weight: 600; padding: 10px 4px; border-radius: 9px; cursor: pointer; }
+.tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; background: var(--surface-2); padding: 4px; border-radius: 12px; }
+.tab { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 0.8125rem; font-weight: 600; padding: 10px 2px; border-radius: 9px; cursor: pointer; }
 .tab[aria-selected="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 button:focus-visible, .card:focus-visible, .opt:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -111,13 +112,28 @@ button:focus-visible, .card:focus-visible, .opt:focus-visible, input:focus-visib
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
 .dot.good { background: var(--good); } .dot.bad { background: var(--bad); }
 .small-btn { border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; font-size: 0.8125rem; padding: 8px 10px; border-radius: 9px; cursor: pointer; flex: none; }
-input[type="search"], input[type="text"], textarea { font: inherit; width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+input[type="search"], input[type="text"], input[type="number"], textarea { font: inherit; width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
 input[type="text"] { flex: 1; min-width: 0; }
 textarea { resize: vertical; min-height: 160px; }
 select { font: inherit; font-size: 0.875rem; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); max-width: 100%; }
 .panel select { font-size: 1rem; padding: 12px; border-radius: 12px; width: 100%; }
 .search-input-wrap { flex: 1 1 200px; min-width: 0; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 0.875rem; z-index: 20; }
+
+/* Multiplayer Games */
+.room-badge { font-family: var(--font-display); font-size: 1.6rem; font-weight: 700; letter-spacing: .12em; padding: 8px 14px; border-radius: 12px; background: var(--surface-2); border: 1px dashed var(--accent); color: var(--accent); text-align: center; }
+.timer-box { font-family: var(--font-display); font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; padding: 4px 12px; border-radius: 999px; background: var(--surface-2); }
+.timer-box.urgent { background: var(--bad-bg); color: var(--bad); }
+.hand-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 10px; }
+.gcard { border: 2px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 14px; padding: 14px 10px; text-align: center; cursor: pointer; display: flex; flex-direction: column; justify-content: center; gap: 6px; min-height: 92px; transition: transform .15s, border-color .15s; }
+.gcard:hover { transform: translateY(-2px); }
+.gcard.selected { border-color: var(--accent); background: var(--surface-2); box-shadow: 0 0 0 2px var(--accent); }
+.gcard .glang { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.gcard .gword { font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; overflow-wrap: anywhere; }
+.rank-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.rank-row.winner { background: var(--good-bg); border: 1px solid var(--good); }
+.p-tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); font-size: 0.8125rem; font-weight: 600; }
+.p-tag.active { background: var(--accent); color: var(--accent-fg); }
 </style>
 </head>
 <body>
@@ -138,6 +154,7 @@ select { font: inherit; font-size: 0.875rem; padding: 8px 10px; border-radius: 9
     <button class="tab" role="tab" data-tab="cards" aria-selected="true">Kartochka</button>
     <button class="tab" role="tab" data-tab="test" aria-selected="false">Test</button>
     <button class="tab" role="tab" data-tab="list" aria-selected="false">Ro'yxat</button>
+    <button class="tab" role="tab" data-tab="games" aria-selected="false">O'yinlar</button>
     <button class="tab" role="tab" data-tab="add" aria-selected="false">Qo'shish</button>
   </div>
 
@@ -168,7 +185,7 @@ var DEFAULTS = [
 ];
 
 var ICON = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M3 10v4h4l5 4V6L7 10H3zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z'/></svg>";
-var KEY = "suz-yodlash-v2";
+var KEY = "suz-yodlash-v3";
 var S = {
   known: [],
   unknown: [],
@@ -193,7 +210,7 @@ function secById(id) { return S.sections.filter(function (s) { return s.id === i
 function secName(id) { var s = secById(id); return s ? s.name : "bo'limsiz"; }
 
 try {
-  var raw = localStorage.getItem(KEY);
+  var raw = localStorage.getItem(KEY) || localStorage.getItem("suz-yodlash-v2");
   if (raw) {
     var p = JSON.parse(raw);
     if (Array.isArray(p.known)) S.known = p.known;
@@ -568,6 +585,7 @@ function upsertSectionWords(list, secId, isRecent) {
     }
     var ts = isRecent ? (SEED_STAMP + i * 1000) : 0;
     if (ex) {
+      ex.en = w[0];
       ex.uz = w[1];
       if (!ex.sec || ex.sec === "reading") ex.sec = secId;
       if (isRecent && (!ex.addedAt || ex.addedAt < ts)) ex.addedAt = ts;
@@ -595,6 +613,7 @@ function save() {
 }
 function inSec(w) { return S.cur === "all" || w.sec === S.cur; }
 function scoped() { return WORDS.filter(inSec); }
+function wordsBySection(secId) { return secId === "all" ? WORDS.slice() : WORDS.filter(function (w) { return w.sec === secId; }); }
 function isRecentlyAdded(w) { return typeof w.addedAt === "number" && w.addedAt >= SEED_STAMP; }
 function isKnown(w) { return S.known.indexOf(w) > -1; }
 function isUnknown(w) { return S.unknown.indexOf(w) > -1; }
@@ -607,7 +626,7 @@ function el(h) { var d = document.createElement("div"); d.innerHTML = h; return 
 function opt(value, text) { var o = document.createElement("option"); o.value = value; o.textContent = text; return o; }
 
 var tt;
-function toast(m) { var t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(function () { t.hidden = true; }, 2200); }
+function toast(m) { var t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(function () { t.hidden = true; }, 2400); }
 
 var voice = null;
 function pickVoice() { try { var v = speechSynthesis.getVoices(); voice = v.filter(function (x) { return /^en[-_]US/i.test(x.lang); })[0] || v.filter(function (x) { return /^en/i.test(x.lang); })[0] || null; } catch (e) {} }
@@ -692,7 +711,14 @@ function renderSecBar() {
   }
 }
 
-function render() { var v = $("#view"); v.innerHTML = ""; if (tab === "cards") renderCards(v); else if (tab === "test") renderTest(v); else if (tab === "add") renderAdd(v); else renderList(v); }
+function render() {
+  var v = $("#view"); v.innerHTML = "";
+  if (tab === "cards") renderCards(v);
+  else if (tab === "test") renderTest(v);
+  else if (tab === "games") renderGames(v);
+  else if (tab === "add") renderAdd(v);
+  else renderList(v);
+}
 
 function chips(options, current, onPick) {
   var r = el("<div class='row'></div>");
@@ -892,17 +918,6 @@ function renderList(v) {
 
   var searchBox = el("<div class='panel' style='margin-top:12px;gap:10px'></div>");
   searchBox.appendChild(el("<label class='muted' for='q'><strong>Qidiruv</strong></label>"));
-  var modeChips = chips([
-    ["all", "All"],
-    ["en", "Eng"],
-    ["uz", "Uzb"],
-    ["sec", "Bo‘lim"]
-  ], searchField, function (m) {
-    searchField = m;
-    updatePlaceholder();
-    fill();
-    renderModes();
-  });
   var modeWrap = el("<div></div>");
   function renderModes() {
     modeWrap.innerHTML = "";
@@ -975,6 +990,811 @@ function renderList(v) {
     S.known = []; S.unknown = []; save(); stats(); resetStudy(); render();
   });
   v.appendChild(rs);
+}
+
+/* ---------- Multiplayer Games ---------- */
+var G = {
+  screen: "lobby", // lobby | waiting | playing | finished
+  gameType: "race", // race | cards
+  connMode: "online", // online | local
+  role: "host", // host | guest
+  myName: "",
+  myId: "p_" + Math.random().toString(36).slice(2, 8),
+  roomCode: "",
+  joinCode: "",
+  secId: "all",
+  minutes: 5,
+  cardsPerPlayer: 5,
+  cardLang: "random", // en | uz | random
+  localNames: ["1-o'yinchi", "2-o'yinchi"],
+  players: [], // { id, name, score, wrong, answered, hand: [], penalty: 0 }
+  peer: null,
+  hostConn: null,
+  guestConns: {},
+  connStatus: "",
+  // Game 1 (Race) state
+  endTime: 0,
+  timerInt: null,
+  racePool: [],
+  raceCur: null,
+  raceOptions: [],
+  raceFeedback: "",
+  // Game 2 (Card Attack) state
+  turnOrder: [],
+  turnIdx: 0,
+  selectedCardIdx: -1,
+  targetPlayerId: "",
+  pendingAttack: null, // { fromId, fromName, toId, toName, card: { en, uz, showLang } }
+  answerDraft: "",
+  lastEventMsg: "",
+  localPassReady: false
+};
+
+function normText(s) {
+  return (s || "").toLowerCase().replace(/[‘’`´']/g, "'").replace(/\(.*?\)/g, " ").replace(/\s+/g, " ").trim();
+}
+function checkCardAnswer(card, input) {
+  var ans = normText(input);
+  if (!ans) return false;
+  var targetRaw = card.showLang === "en" ? card.uz : card.en;
+  var fullTarget = normText(targetRaw);
+  if (ans === fullTarget) return true;
+  var parts = targetRaw.split(/[,;/]+/).map(normText).filter(Boolean);
+  for (var i = 0; i < parts.length; i++) {
+    if (parts[i] === ans) return true;
+    if (ans.length >= 3 && parts[i].indexOf(ans) > -1) return true;
+  }
+  return false;
+}
+
+function cleanupPeer() {
+  if (G.timerInt) { clearInterval(G.timerInt); G.timerInt = null; }
+  try { if (G.hostConn) G.hostConn.close(); } catch (e) {}
+  Object.keys(G.guestConns).forEach(function (k) { try { G.guestConns[k].close(); } catch (e) {} });
+  G.guestConns = {};
+  G.hostConn = null;
+  try { if (G.peer) G.peer.destroy(); } catch (e) {}
+  G.peer = null;
+  G.connStatus = "";
+}
+
+function broadcastState() {
+  if (G.connMode !== "online" || G.role !== "host") return;
+  var payload = {
+    type: "state",
+    screen: G.screen,
+    gameType: G.gameType,
+    secId: G.secId,
+    minutes: G.minutes,
+    cardsPerPlayer: G.cardsPerPlayer,
+    cardLang: G.cardLang,
+    players: G.players,
+    endTime: G.endTime,
+    turnOrder: G.turnOrder,
+    turnIdx: G.turnIdx,
+    pendingAttack: G.pendingAttack,
+    lastEventMsg: G.lastEventMsg
+  };
+  Object.keys(G.guestConns).forEach(function (pid) {
+    var c = G.guestConns[pid];
+    if (c && c.open) { try { c.send(payload); } catch (e) {} }
+  });
+}
+
+function applyRemoteState(msg) {
+  G.screen = msg.screen;
+  G.gameType = msg.gameType;
+  G.secId = msg.secId;
+  G.minutes = msg.minutes;
+  G.cardsPerPlayer = msg.cardsPerPlayer;
+  G.cardLang = msg.cardLang;
+  G.players = msg.players || [];
+  G.endTime = msg.endTime || 0;
+  G.turnOrder = msg.turnOrder || [];
+  G.turnIdx = msg.turnIdx || 0;
+  G.pendingAttack = msg.pendingAttack || null;
+  G.lastEventMsg = msg.lastEventMsg || "";
+  if (G.screen === "playing" && G.gameType === "race" && !G.raceCur) {
+    nextRaceQuestion();
+    startRaceTimer();
+  }
+  if (G.screen === "finished" && G.timerInt) {
+    clearInterval(G.timerInt); G.timerInt = null;
+  }
+  if (tab === "games") render();
+}
+
+function handleHostMessage(fromPeerId, msg) {
+  if (!msg || typeof msg !== "object") return;
+  if (msg.type === "join") {
+    var exists = G.players.some(function (p) { return p.id === msg.id; });
+    if (!exists) {
+      G.players.push({ id: msg.id, name: msg.name || "O'yinchi", score: 0, wrong: 0, answered: 0, hand: [], penalty: 0 });
+    }
+    broadcastState();
+    if (tab === "games") render();
+  } else if (msg.type === "race_score") {
+    var pl = G.players.filter(function (p) { return p.id === msg.id; })[0];
+    if (pl) {
+      pl.score = msg.score;
+      pl.wrong = msg.wrong;
+      pl.answered = msg.answered;
+      broadcastState();
+      if (tab === "games") render();
+    }
+  } else if (msg.type === "card_send") {
+    processCardSend(msg.fromId, msg.cardIdx, msg.toId);
+  } else if (msg.type === "card_defend") {
+    processCardDefend(msg.defenderId, msg.answer);
+  }
+}
+
+function openOnlineRoom() {
+  var name = cleanName(G.myName) || "Xona egasi";
+  G.myName = name;
+  cleanupPeer();
+  if (typeof Peer === "undefined") {
+    toast("Internet ulanishi yoki PeerJS yuklanmadi. '1 qurilmada' rejimidan foydalaning.");
+    return;
+  }
+  var code = Math.floor(1000 + Math.random() * 9000).toString();
+  G.roomCode = code;
+  G.role = "host";
+  G.players = [{ id: G.myId, name: name, score: 0, wrong: 0, answered: 0, hand: [], penalty: 0 }];
+  G.connStatus = "Xona ochilmoqda...";
+  G.screen = "waiting";
+  render();
+
+  var peer = new Peer("suzyodlash-" + code);
+  G.peer = peer;
+  peer.on("open", function () {
+    G.connStatus = "Xona tayyor! Do'stlaringiz kodni kiritsin.";
+    if (tab === "games") render();
+  });
+  peer.on("connection", function (conn) {
+    conn.on("open", function () {
+      G.guestConns[conn.peer] = conn;
+      broadcastState();
+    });
+    conn.on("data", function (data) {
+      handleHostMessage(conn.peer, data);
+    });
+    conn.on("close", function () {
+      delete G.guestConns[conn.peer];
+    });
+  });
+  peer.on("error", function (err) {
+    G.connStatus = "Ulanish xatosi: " + (err.type || err.message);
+    if (tab === "games") render();
+  });
+}
+
+function joinOnlineRoom() {
+  var name = cleanName(G.myName) || "Mehmon";
+  var code = (G.joinCode || "").replace(/\D/g, "");
+  if (code.length !== 4) { toast("4 xonali xona kodini kiriting"); return; }
+  G.myName = name;
+  cleanupPeer();
+  if (typeof Peer === "undefined") {
+    toast("PeerJS yuklanmadi. Internetni tekshiring.");
+    return;
+  }
+  G.role = "guest";
+  G.roomCode = code;
+  G.connStatus = "Xonaga ulanmoqda...";
+  G.screen = "waiting";
+  render();
+
+  var peer = new Peer();
+  G.peer = peer;
+  peer.on("open", function () {
+    var conn = peer.connect("suzyodlash-" + code, { reliable: true });
+    G.hostConn = conn;
+    conn.on("open", function () {
+      G.connStatus = "Xonaga ulandingiz! Xona egasi o'yinni boshlashini kuting.";
+      conn.send({ type: "join", id: G.myId, name: name });
+      if (tab === "games") render();
+    });
+    conn.on("data", function (data) {
+      if (data && data.type === "state") applyRemoteState(data);
+    });
+    conn.on("close", function () {
+      G.connStatus = "Xona egasi bilan aloqa uzildi.";
+      if (tab === "games") render();
+    });
+  });
+  peer.on("error", function () {
+    G.connStatus = "Bunday xona topilmadi yoki ulanib bo'lmadi.";
+    if (tab === "games") render();
+  });
+}
+
+function startMultiGame() {
+  var pool = wordsBySection(G.secId);
+  if (pool.length < 4) {
+    toast("Bu bo'limda kamida 4 ta so'z bo'lishi kerak");
+    return;
+  }
+  if (G.connMode === "local") {
+    var validNames = G.localNames.map(cleanName).filter(Boolean);
+    if (validNames.length < 2) {
+      toast("Kamida 2 ta o'yinchi ismini kiriting");
+      return;
+    }
+    G.players = validNames.map(function (nm, idx) {
+      return { id: "lp_" + idx, name: nm, score: 0, wrong: 0, answered: 0, hand: [], penalty: 0 };
+    });
+  } else {
+    if (G.players.length < 2) {
+      toast("Kamida 2 ta o'yinchi xonaga kirishi kerak");
+      return;
+    }
+    G.players.forEach(function (p) {
+      p.score = 0; p.wrong = 0; p.answered = 0; p.hand = []; p.penalty = 0;
+    });
+  }
+
+  G.lastEventMsg = "";
+  G.pendingAttack = null;
+  G.selectedCardIdx = -1;
+  G.answerDraft = "";
+
+  if (G.gameType === "race") {
+    var mins = Math.max(1, Math.min(30, parseInt(G.minutes, 10) || 5));
+    G.minutes = mins;
+    if (G.connMode === "local") {
+      // Pass & Play: each player gets their own timed turn
+      G.turnIdx = 0;
+      G.localPassReady = false;
+      G.screen = "playing";
+      render();
+    } else {
+      G.endTime = Date.now() + mins * 60000;
+      G.screen = "playing";
+      nextRaceQuestion();
+      startRaceTimer();
+      broadcastState();
+      render();
+    }
+  } else {
+    // Game 2: Card Attack
+    var perPlayer = Math.max(1, Math.min(20, parseInt(G.cardsPerPlayer, 10) || 5));
+    G.cardsPerPlayer = perPlayer;
+    var deckPool = shuffle(pool);
+    var cursor = 0;
+    G.players.forEach(function (p) {
+      p.hand = [];
+      for (var c = 0; c < perPlayer; c++) {
+        if (cursor >= deckPool.length) { deckPool = shuffle(pool); cursor = 0; }
+        var w = deckPool[cursor++];
+        var lang = G.cardLang === "random" ? (Math.random() < 0.5 ? "en" : "uz") : G.cardLang;
+        p.hand.push({ en: w.en, uz: w.uz, showLang: lang });
+      }
+    });
+    G.turnOrder = shuffle(G.players.map(function (p) { return p.id; }));
+    G.turnIdx = 0;
+    var firstP = G.players.filter(function (p) { return p.id === G.turnOrder[0]; })[0];
+    G.lastEventMsg = "Random tartib aniqlandi! Birinchi bo'lib " + (firstP ? firstP.name : "") + " karta tashlaydi.";
+    G.screen = "playing";
+    G.localPassReady = false;
+    broadcastState();
+    render();
+  }
+}
+
+function nextRaceQuestion() {
+  var pool = wordsBySection(G.secId);
+  if (!pool.length) pool = WORDS;
+  if (!G.racePool.length) G.racePool = shuffle(pool);
+  var w = G.racePool.pop();
+  var allPool = pool.length >= 4 ? pool : WORDS;
+  var others = shuffle(allPool.filter(function (x) { return x.en !== w.en; })).slice(0, 3);
+  G.raceCur = { w: w, dir: Math.random() < 0.5 ? "en2uz" : "uz2en" };
+  G.raceOptions = shuffle(others.concat([w]));
+}
+
+function startRaceTimer() {
+  if (G.timerInt) clearInterval(G.timerInt);
+  G.timerInt = setInterval(function () {
+    var left = G.endTime - Date.now();
+    var tb = $("#race-timer");
+    if (tb) {
+      var sec = Math.max(0, Math.ceil(left / 1000));
+      var mm = Math.floor(sec / 60);
+      var ss = sec % 60;
+      tb.textContent = mm + ":" + (ss < 10 ? "0" : "") + ss;
+      if (sec <= 15) tb.classList.add("urgent");
+    }
+    if (left <= 0) {
+      clearInterval(G.timerInt);
+      G.timerInt = null;
+      if (G.connMode === "local") {
+        if (G.turnIdx + 1 < G.players.length) {
+          G.turnIdx++;
+          G.localPassReady = false;
+          G.raceCur = null;
+          render();
+        } else {
+          G.screen = "finished";
+          render();
+        }
+      } else {
+        G.screen = "finished";
+        if (G.role === "host") broadcastState();
+        render();
+      }
+    }
+  }, 250);
+}
+
+function submitRaceAnswer(chosen) {
+  if (!G.raceCur) return;
+  var meId = G.connMode === "local" ? G.players[G.turnIdx].id : G.myId;
+  var me = G.players.filter(function (p) { return p.id === meId; })[0];
+  if (!me) return;
+  var ok = chosen.en === G.raceCur.w.en;
+  me.answered++;
+  if (ok) {
+    me.score++;
+    G.raceFeedback = "To'g'ri!";
+  } else {
+    me.wrong++;
+    G.raceFeedback = "Xato! To'g'ri javob: " + (G.raceCur.dir === "en2uz" ? G.raceCur.w.uz : G.raceCur.w.en);
+  }
+  if (G.connMode === "online") {
+    if (G.role === "host") broadcastState();
+    else if (G.hostConn && G.hostConn.open) {
+      G.hostConn.send({ type: "race_score", id: me.id, score: me.score, wrong: me.wrong, answered: me.answered });
+    }
+  }
+  nextRaceQuestion();
+  render();
+}
+
+function processCardSend(fromId, cardIdx, toId) {
+  var sender = G.players.filter(function (p) { return p.id === fromId; })[0];
+  var target = G.players.filter(function (p) { return p.id === toId; })[0];
+  if (!sender || !target || !sender.hand[cardIdx]) return;
+  var card = sender.hand.splice(cardIdx, 1)[0];
+  G.pendingAttack = {
+    fromId: sender.id,
+    fromName: sender.name,
+    toId: target.id,
+    toName: target.name,
+    card: card
+  };
+  G.selectedCardIdx = -1;
+  G.targetPlayerId = "";
+  G.answerDraft = "";
+  G.localPassReady = false;
+  G.lastEventMsg = sender.name + " → " + target.name + " ga karta jo'natdi!";
+  broadcastState();
+  if (tab === "games") render();
+}
+
+function processCardDefend(defenderId, ansText) {
+  if (!G.pendingAttack || G.pendingAttack.toId !== defenderId) return;
+  var defender = G.players.filter(function (p) { return p.id === defenderId; })[0];
+  var card = G.pendingAttack.card;
+  var ok = checkCardAnswer(card, ansText);
+  if (ok) {
+    defender.score++;
+    G.lastEventMsg = defender.name + " to'g'ri tarjima qildi (" + card.en + " — " + card.uz + ")!";
+  } else {
+    defender.penalty++;
+    defender.wrong++;
+    G.lastEventMsg = defender.name + " topa olmadi! To'g'ri javob: " + card.en + " — " + card.uz;
+  }
+  G.pendingAttack = null;
+  G.answerDraft = "";
+  G.localPassReady = false;
+
+  // Check if any cards remain
+  var totalLeft = G.players.reduce(function (acc, p) { return acc + p.hand.length; }, 0);
+  if (totalLeft === 0) {
+    G.screen = "finished";
+    broadcastState();
+    if (tab === "games") render();
+    return;
+  }
+  // Advance to next player who still has cards
+  for (var step = 1; step <= G.turnOrder.length; step++) {
+    var nextI = (G.turnIdx + step) % G.turnOrder.length;
+    var np = G.players.filter(function (p) { return p.id === G.turnOrder[nextI]; })[0];
+    if (np && np.hand.length > 0) {
+      G.turnIdx = nextI;
+      break;
+    }
+  }
+  broadcastState();
+  if (tab === "games") render();
+}
+
+function renderGames(v) {
+  if (G.screen === "lobby") {
+    var p = el("<div class='panel'><strong>Multiplayer O'yinlar</strong><p class='muted' style='margin:0'>2 yoki undan ko'p o'yinchi bilan so'z boyligi bo'yicha bellashing.</p></div>");
+
+    p.appendChild(el("<div class='muted'>1. O'yin turini tanlang</div>"));
+    p.appendChild(chips([
+      ["race", "1. Vaqt poygasi (Taymer)"],
+      ["cards", "2. Karta hujumi (So'z jo'natish)"]
+    ], G.gameType, function (gt) { G.gameType = gt; render(); }));
+
+    if (G.gameType === "race") {
+      p.appendChild(el("<p class='muted' style='margin:0'>Belgilangan daqiqa ichida kim eng ko'p to'g'ri so'z topsa va yuqori foiz (%) ko'rsatsa, o'sha yutadi.</p>"));
+    } else {
+      p.appendChild(el("<p class='muted' style='margin:0'>Har bir o'yinchiga kartalar bo'lib beriladi. Random tartibda bir-biringizga karta tashlaysiz, qabul qilgan kishi tarjimasini yozishi shart!</p>"));
+    }
+
+    p.appendChild(el("<div class='muted'>2. Qanday o'ynaysiz?</div>"));
+    p.appendChild(chips([
+      ["online", "Xona kodi orqali (2+ qurilma)"],
+      ["local", "1 qurilmada (Navbatma-navbat)"]
+    ], G.connMode, function (cm) { G.connMode = cm; render(); }));
+
+    // Section selector
+    p.appendChild(el("<label class='muted' for='g-sec'>3. Qaysi bo'lim so'zlari bilan o'ynaysiz?</label>"));
+    var secSel = el("<select id='g-sec'></select>");
+    secSel.appendChild(opt("all", "Hammasi (" + WORDS.length + " ta so'z)"));
+    S.sections.forEach(function (s) {
+      var cnt = WORDS.filter(function (w) { return w.sec === s.id; }).length;
+      secSel.appendChild(opt(s.id, s.name + " (" + cnt + " ta so'z)"));
+    });
+    secSel.value = G.secId;
+    secSel.addEventListener("change", function () { G.secId = secSel.value; });
+    p.appendChild(secSel);
+
+    // Game-specific settings
+    if (G.gameType === "race") {
+      p.appendChild(el("<label class='muted' for='g-min'>4. Vaqt (necha daqiqa?)</label>"));
+      var minRow = el("<div class='row'></div>");
+      [1, 3, 5, 10].forEach(function (m) {
+        var b = el("<button type='button' class='chip' aria-pressed='" + (G.minutes === m) + "'>" + m + " daqiqa</button>");
+        b.addEventListener("click", function () { G.minutes = m; render(); });
+        minRow.appendChild(b);
+      });
+      p.appendChild(minRow);
+      var minInp = el("<input type='number' id='g-min' min='1' max='30' placeholder='Yoki daqiqani yozing (masalan: 5)'>");
+      minInp.value = G.minutes;
+      minInp.addEventListener("input", function () { G.minutes = parseInt(minInp.value, 10) || 5; });
+      p.appendChild(minInp);
+    } else {
+      p.appendChild(el("<label class='muted' for='g-cards'>4. Har bir o'yinchiga nechta kartadan tushsin?</label>"));
+      var cInp = el("<input type='number' id='g-cards' min='1' max='20' placeholder='Masalan: 5'>");
+      cInp.value = G.cardsPerPlayer;
+      cInp.addEventListener("input", function () { G.cardsPerPlayer = parseInt(cInp.value, 10) || 5; });
+      p.appendChild(cInp);
+
+      p.appendChild(el("<div class='muted'>5. Kartalarda qaysi til yozilsin?</div>"));
+      p.appendChild(chips([
+        ["en", "Inglizcha"],
+        ["uz", "O'zbekcha"],
+        ["random", "Random (Ikkalasi ham)"]
+      ], G.cardLang, function (cl) { G.cardLang = cl; render(); }));
+    }
+
+    if (G.connMode === "local") {
+      p.appendChild(el("<div class='muted'>O'yinchilar ro'yxati (2 yoki undan ko'p)</div>"));
+      G.localNames.forEach(function (nm, idx) {
+        var r = el("<div class='row' style='flex-wrap:nowrap'></div>");
+        var inp = el("<input type='text' placeholder=\"" + (idx + 1) + "-o'yinchi ismi\">");
+        inp.value = nm;
+        inp.addEventListener("input", function () { G.localNames[idx] = inp.value; });
+        r.appendChild(inp);
+        if (G.localNames.length > 2) {
+          var rm = el("<button type='button' class='small-btn'>X</button>");
+          rm.addEventListener("click", function () { G.localNames.splice(idx, 1); render(); });
+          r.appendChild(rm);
+        }
+        p.appendChild(r);
+      });
+      var addP = el("<button type='button' class='small-btn'>+ Yana o'yinchi qo'shish</button>");
+      addP.addEventListener("click", function () { G.localNames.push((G.localNames.length + 1) + "-o'yinchi"); render(); });
+      p.appendChild(addP);
+
+      var stBtn = el("<button type='button' class='btn primary'>O'yinni boshlash</button>");
+      stBtn.addEventListener("click", startMultiGame);
+      p.appendChild(stBtn);
+    } else {
+      p.appendChild(el("<label class='muted' for='g-myname'>Ismingiz</label>"));
+      var nameInp = el("<input type='text' id='g-myname' placeholder='Ismingizni yozing'>");
+      nameInp.value = G.myName;
+      nameInp.addEventListener("input", function () { G.myName = nameInp.value; });
+      p.appendChild(nameInp);
+
+      var hostBtn = el("<button type='button' class='btn primary'>Yangi xona ochish</button>");
+      hostBtn.addEventListener("click", openOnlineRoom);
+      p.appendChild(hostBtn);
+
+      p.appendChild(el("<div class='muted' style='margin-top:6px'>Yoki mavjud xonaga qo'shilish:</div>"));
+      var jRow = el("<div class='row' style='flex-wrap:nowrap'></div>");
+      var jInp = el("<input type='text' maxlength='4' placeholder='4 xonali xona kodi'>");
+      jInp.value = G.joinCode;
+      jInp.addEventListener("input", function () { G.joinCode = jInp.value; });
+      var jBtn = el("<button type='button' class='btn'>Xonaga kirish</button>");
+      jBtn.addEventListener("click", joinOnlineRoom);
+      jRow.appendChild(jInp); jRow.appendChild(jBtn);
+      p.appendChild(jRow);
+    }
+    v.appendChild(p);
+    return;
+  }
+
+  if (G.screen === "waiting") {
+    var wp = el("<div class='panel'></div>");
+    wp.appendChild(el("<div class='muted'>Xona kodi (do'stlaringizga bering):</div>"));
+    wp.appendChild(el("<div class='room-badge'>" + G.roomCode + "</div>"));
+    var st = el("<div class='muted'></div>"); st.textContent = G.connStatus;
+    wp.appendChild(st);
+
+    var info = G.gameType === "race"
+      ? ("Vaqt poygasi · " + (G.secId === "all" ? "Hammasi" : secName(G.secId)) + " · " + G.minutes + " daqiqa")
+      : ("Karta hujumi · " + (G.secId === "all" ? "Hammasi" : secName(G.secId)) + " · " + G.cardsPerPlayer + " tadan karta");
+    wp.appendChild(el("<div class='pill'>" + info + "</div>"));
+
+    wp.appendChild(el("<div><strong>Xonadagi o'yinchilar (" + G.players.length + "):</strong></div>"));
+    var plist = el("<div class='list'></div>");
+    G.players.forEach(function (pl, i) {
+      var row = el("<div class='item'><span class='dot good'></span><div class='txt'><div class='en'></div></div></div>");
+      row.querySelector(".en").textContent = (i + 1) + ". " + pl.name + (pl.id === G.myId ? " (Siz)" : "");
+      plist.appendChild(row);
+    });
+    wp.appendChild(plist);
+
+    if (G.role === "host") {
+      var goG = el("<button type='button' class='btn primary'>O'yinni boshlash</button>");
+      goG.addEventListener("click", startMultiGame);
+      wp.appendChild(goG);
+    }
+    var leave = el("<button type='button' class='btn'>Chiqish</button>");
+    leave.addEventListener("click", function () { cleanupPeer(); G.screen = "lobby"; render(); });
+    wp.appendChild(leave);
+    v.appendChild(wp);
+    return;
+  }
+
+  if (G.screen === "playing" && G.gameType === "race") {
+    if (G.connMode === "local" && !G.localPassReady) {
+      var curP = G.players[G.turnIdx];
+      var passP = el("<div class='panel' style='text-align:center'></div>");
+      passP.appendChild(el("<div class='muted'>Navbatdagi o'yinchi (" + (G.turnIdx + 1) + " / " + G.players.length + ")</div>"));
+      passP.appendChild(el("<div class='q'>" + curP.name + "</div>"));
+      passP.appendChild(el("<p class='muted'>Qurilmani <strong>" + curP.name + "</strong> ga bering. Tayyor bo'lganda boshlang (" + G.minutes + " daqiqa).</p>"));
+      var rdy = el("<button type='button' class='btn primary'>Tayyorman, boshlash!</button>");
+      rdy.addEventListener("click", function () {
+        G.localPassReady = true;
+        G.endTime = Date.now() + G.minutes * 60000;
+        nextRaceQuestion();
+        startRaceTimer();
+        render();
+      });
+      passP.appendChild(rdy);
+      v.appendChild(passP);
+      return;
+    }
+
+    var activeId = G.connMode === "local" ? G.players[G.turnIdx].id : G.myId;
+    var me = G.players.filter(function (p) { return p.id === activeId; })[0] || G.players[0];
+    var topBar = el("<div class='row' style='justify-content:space-between'></div>");
+    topBar.appendChild(el("<span class='p-tag active'>" + me.name + "</span>"));
+    var leftSec = Math.max(0, Math.ceil((G.endTime - Date.now()) / 1000));
+    var mm = Math.floor(leftSec / 60), ss = leftSec % 60;
+    topBar.appendChild(el("<span class='timer-box' id='race-timer'>" + mm + ":" + (ss < 10 ? "0" : "") + ss + "</span>"));
+    v.appendChild(topBar);
+
+    var liveStats = el("<div class='row'></div>");
+    G.players.forEach(function (pl) {
+      var acc = pl.answered ? Math.round((pl.score / pl.answered) * 100) : 0;
+      liveStats.appendChild(el("<span class='pill'>" + pl.name + ": " + pl.score + " to'g'ri / " + pl.wrong + " xato (" + acc + "%)</span>"));
+    });
+    v.appendChild(liveStats);
+
+    if (!G.raceCur) nextRaceQuestion();
+    var qPanel = el("<div class='panel'></div>");
+    var isEn = G.raceCur.dir === "en2uz";
+    qPanel.appendChild(el("<div class='muted'>" + (isEn ? "Inglizcha → O'zbekcha" : "O'zbekcha → Inglizcha") + "</div>"));
+    var qHead = el("<div class='row' style='justify-content:space-between;flex-wrap:nowrap'><div class='q'></div></div>");
+    qHead.querySelector(".q").textContent = isEn ? G.raceCur.w.en : G.raceCur.w.uz;
+    if (isEn) {
+      var sp = el("<button type='button' class='speak' aria-label='Talaffuz'>" + ICON + "</button>");
+      sp.addEventListener("click", function () { speak(G.raceCur.w.en); });
+      qHead.appendChild(sp);
+    }
+    qPanel.appendChild(qHead);
+
+    var optBox = el("<div class='opts'></div>");
+    G.raceOptions.forEach(function (o) {
+      var b = el("<button type='button' class='opt'></button>");
+      b.textContent = isEn ? o.uz : o.en;
+      b.addEventListener("click", function () { submitRaceAnswer(o); });
+      optBox.appendChild(b);
+    });
+    qPanel.appendChild(optBox);
+    if (G.raceFeedback) {
+      var fb = el("<div class='muted'></div>"); fb.textContent = G.raceFeedback;
+      qPanel.appendChild(fb);
+    }
+    v.appendChild(qPanel);
+
+    var stopBtn = el("<button type='button' class='small-btn'>O'yinni yakunlash</button>");
+    stopBtn.addEventListener("click", function () {
+      if (G.timerInt) { clearInterval(G.timerInt); G.timerInt = null; }
+      G.screen = "finished";
+      if (G.connMode === "online" && G.role === "host") broadcastState();
+      render();
+    });
+    v.appendChild(stopBtn);
+    return;
+  }
+
+  if (G.screen === "playing" && G.gameType === "cards") {
+    var activeTurnId = G.pendingAttack ? G.pendingAttack.toId : G.turnOrder[G.turnIdx];
+    var viewerId = G.connMode === "local" ? activeTurnId : G.myId;
+    var viewer = G.players.filter(function (p) { return p.id === viewerId; })[0] || G.players[0];
+
+    if (G.connMode === "local" && !G.localPassReady) {
+      var passC = el("<div class='panel' style='text-align:center'></div>");
+      passC.appendChild(el("<div class='muted'>" + (G.pendingAttack ? "Himoyalanish navbati!" : "Karta tashlash navbati!") + "</div>"));
+      passC.appendChild(el("<div class='q'>" + viewer.name + "</div>"));
+      if (G.lastEventMsg) {
+        var lm = el("<p class='muted' style='margin:0'></p>"); lm.textContent = G.lastEventMsg;
+        passC.appendChild(lm);
+      }
+      passC.appendChild(el("<p class='muted'>Qurilmani <strong>" + viewer.name + "</strong> ga uzating (boshqalar kartalarni ko'rmasligi uchun).</p>"));
+      var showB = el("<button type='button' class='btn primary'>Men " + viewer.name + "man, ochish</button>");
+      showB.addEventListener("click", function () { G.localPassReady = true; render(); });
+      passC.appendChild(showB);
+      v.appendChild(passC);
+      return;
+    }
+
+    // Scoreboard strip
+    var sb = el("<div class='row'></div>");
+    G.players.forEach(function (pl) {
+      var isAct = pl.id === activeTurnId;
+      sb.appendChild(el("<span class='p-tag" + (isAct ? " active" : "") + "'>" + pl.name + " (" + pl.hand.length + " karta · " + pl.penalty + " xato)</span>"));
+    });
+    v.appendChild(sb);
+
+    if (G.lastEventMsg) {
+      var ev = el("<div class='pill' style='border-radius:12px;padding:8px 12px'></div>");
+      ev.textContent = G.lastEventMsg;
+      v.appendChild(ev);
+    }
+
+    // Pending attack resolution
+    if (G.pendingAttack) {
+      var atk = G.pendingAttack;
+      var atkPanel = el("<div class='panel'></div>");
+      if (atk.toId === viewerId) {
+        atkPanel.appendChild(el("<div><strong>Sizga karta keldi!</strong> <span class='muted'>(" + atk.fromName + " yubordi)</span></div>"));
+        var cBox = el("<div class='gcard selected' style='cursor:default'><span class='glang'>" + (atk.card.showLang === "en" ? "Inglizcha so'z — O'zbekchasini yozing" : "O'zbekcha ma'no — Inglizchasini yozing") + "</span><div class='gword' style='font-size:1.5rem'></div></div>");
+        cBox.querySelector(".gword").textContent = atk.card.showLang === "en" ? atk.card.en : atk.card.uz;
+        atkPanel.appendChild(cBox);
+
+        var ansInp = el("<input type='text' placeholder='Tarjimasini yozing...' autocomplete='off'>");
+        ansInp.value = G.answerDraft;
+        ansInp.addEventListener("input", function () { G.answerDraft = ansInp.value; });
+        atkPanel.appendChild(ansInp);
+
+        var sendAns = el("<button type='button' class='btn primary'>Tarjimani jo'natish</button>");
+        sendAns.addEventListener("click", function () {
+          if (!G.answerDraft.trim()) { toast("Tarjimasini yozing!"); ansInp.focus(); return; }
+          if (G.connMode === "local" || G.role === "host") {
+            processCardDefend(viewerId, G.answerDraft);
+          } else if (G.hostConn && G.hostConn.open) {
+            G.hostConn.send({ type: "card_defend", defenderId: viewerId, answer: G.answerDraft });
+          }
+        });
+        atkPanel.appendChild(sendAns);
+      } else {
+        atkPanel.appendChild(el("<div class='q' style='font-size:1.3rem'>" + atk.fromName + " → " + atk.toName + "</div>"));
+        atkPanel.appendChild(el("<p class='muted' style='margin:0'>" + atk.toName + " hozir «" + (atk.card.showLang === "en" ? atk.card.en : atk.card.uz) + "» so'zining tarjimasini yozmoqda...</p>"));
+      }
+      v.appendChild(atkPanel);
+      return;
+    }
+
+    // Sending a card phase
+    var senderPlayer = G.players.filter(function (p) { return p.id === activeTurnId; })[0];
+    var mainP = el("<div class='panel'></div>");
+    if (activeTurnId === viewerId) {
+      mainP.appendChild(el("<div><strong>Sizning navbatingiz!</strong> <span class='muted'>Kartani tanlang va kimga jo'natishni bosing:</span></div>"));
+      var grid = el("<div class='hand-grid'></div>");
+      viewer.hand.forEach(function (c, cIdx) {
+        var gc = el("<div class='gcard" + (G.selectedCardIdx === cIdx ? " selected" : "") + "' role='button' tabindex='0'></div>");
+        gc.innerHTML = "<span class='glang'>" + (c.showLang === "en" ? "Inglizcha" : "O'zbekcha") + "</span><div class='gword'></div>";
+        gc.querySelector(".gword").textContent = c.showLang === "en" ? c.en : c.uz;
+        gc.addEventListener("click", function () {
+          G.selectedCardIdx = (G.selectedCardIdx === cIdx) ? -1 : cIdx;
+          render();
+        });
+        grid.appendChild(gc);
+      });
+      mainP.appendChild(grid);
+
+      if (G.selectedCardIdx > -1 && viewer.hand[G.selectedCardIdx]) {
+        mainP.appendChild(el("<div class='muted'><strong>Kimga jo'natasiz?</strong></div>"));
+        var targetsRow = el("<div class='row'></div>");
+        G.players.filter(function (p) { return p.id !== viewerId; }).forEach(function (tp) {
+          var tb = el("<button type='button' class='btn primary grow'>Jo'natish → " + tp.name + "</button>");
+          tb.addEventListener("click", function () {
+            if (G.connMode === "local" || G.role === "host") {
+              processCardSend(viewerId, G.selectedCardIdx, tp.id);
+            } else if (G.hostConn && G.hostConn.open) {
+              G.hostConn.send({ type: "card_send", fromId: viewerId, cardIdx: G.selectedCardIdx, toId: tp.id });
+            }
+          });
+          targetsRow.appendChild(tb);
+        });
+        mainP.appendChild(targetsRow);
+      }
+    } else {
+      mainP.appendChild(el("<div class='q' style='font-size:1.3rem'>Navbat: " + (senderPlayer ? senderPlayer.name : "") + "</div>"));
+      mainP.appendChild(el("<p class='muted' style='margin:0'>U hozir karta tanlab, biror o'yinchiga jo'natmoqda...</p>"));
+      if (viewer.hand.length) {
+        mainP.appendChild(el("<div class='muted'>Sizning qo'lingizdagi kartalar (" + viewer.hand.length + " ta):</div>"));
+        var myGrid = el("<div class='hand-grid'></div>");
+        viewer.hand.forEach(function (c) {
+          var gc = el("<div class='gcard' style='cursor:default'></div>");
+          gc.innerHTML = "<span class='glang'>" + (c.showLang === "en" ? "Inglizcha" : "O'zbekcha") + "</span><div class='gword'></div>";
+          gc.querySelector(".gword").textContent = c.showLang === "en" ? c.en : c.uz;
+          myGrid.appendChild(gc);
+        });
+        mainP.appendChild(myGrid);
+      }
+    }
+    v.appendChild(mainP);
+    return;
+  }
+
+  if (G.screen === "finished") {
+    var fp = el("<div class='panel'><div class='score'>O'yin tugadi!</div></div>");
+    var sorted = G.players.slice().sort(function (a, b) {
+      if (G.gameType === "race") {
+        if (b.score !== a.score) return b.score - a.score;
+        return a.wrong - b.wrong;
+      } else {
+        if (a.penalty !== b.penalty) return a.penalty - b.penalty;
+        return b.score - a.score;
+      }
+    });
+
+    sorted.forEach(function (pl, idx) {
+      var row = el("<div class='rank-row" + (idx === 0 ? " winner" : "") + "'></div>");
+      var left = el("<div><strong>" + (idx + 1) + ". " + pl.name + (idx === 0 ? " 🏆" : "") + "</strong></div>");
+      var right = el("<div class='muted' style='text-align:right'></div>");
+      if (G.gameType === "race") {
+        var acc = pl.answered ? Math.round((pl.score / pl.answered) * 100) : 0;
+        right.textContent = pl.score + " to'g'ri · " + pl.wrong + " xato · " + acc + "%";
+      } else {
+        right.textContent = pl.score + " ta topdi · " + pl.penalty + " ta yutqazdi";
+      }
+      row.appendChild(left); row.appendChild(right);
+      fp.appendChild(row);
+    });
+
+    var againRow = el("<div class='row'></div>");
+    var reBtn = el("<button type='button' class='btn primary grow'>Yana o'ynash</button>");
+    reBtn.addEventListener("click", function () {
+      if (G.connMode === "online") {
+        G.screen = "waiting";
+        if (G.role === "host") broadcastState();
+      } else {
+        G.screen = "lobby";
+      }
+      render();
+    });
+    var exitBtn = el("<button type='button' class='btn grow'>Asosiy menyu</button>");
+    exitBtn.addEventListener("click", function () {
+      cleanupPeer();
+      G.screen = "lobby";
+      render();
+    });
+    againRow.appendChild(reBtn); againRow.appendChild(exitBtn);
+    fp.appendChild(againRow);
+    v.appendChild(fp);
+  }
 }
 
 /* ---------- Add words and sections ---------- */
