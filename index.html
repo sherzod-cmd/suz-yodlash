@@ -120,7 +120,7 @@ select { font: inherit; font-size: 0.875rem; padding: 8px 10px; border-radius: 9
 .search-input-wrap { flex: 1 1 200px; min-width: 0; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 0.875rem; z-index: 20; }
 
-/* Multiplayer Games */
+/* Multiplayer & Mini Games */
 .room-badge { font-family: var(--font-display); font-size: 1.6rem; font-weight: 700; letter-spacing: .12em; padding: 8px 14px; border-radius: 12px; background: var(--surface-2); border: 1px dashed var(--accent); color: var(--accent); text-align: center; }
 .timer-box { font-family: var(--font-display); font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; padding: 4px 12px; border-radius: 999px; background: var(--surface-2); }
 .timer-box.urgent { background: var(--bad-bg); color: var(--bad); }
@@ -128,6 +128,7 @@ select { font: inherit; font-size: 0.875rem; padding: 8px 10px; border-radius: 9
 .gcard { border: 2px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 14px; padding: 14px 10px; text-align: center; cursor: pointer; display: flex; flex-direction: column; justify-content: center; gap: 6px; min-height: 92px; transition: transform .15s, border-color .15s; }
 .gcard:hover { transform: translateY(-2px); }
 .gcard.selected { border-color: var(--accent); background: var(--surface-2); box-shadow: 0 0 0 2px var(--accent); }
+.gcard.matched { border-color: var(--good); background: var(--good-bg); color: var(--good); opacity: .75; cursor: default; }
 .gcard .glang { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .gcard .gword { font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; overflow-wrap: anywhere; }
 .rank-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
@@ -143,6 +144,11 @@ select { font: inherit; font-size: 0.875rem; padding: 8px 10px; border-radius: 9
 .lane-btn .lval { font-weight: 700; font-size: 0.95rem; overflow-wrap: anywhere; }
 .subway-stage-wrap { position: relative; border-radius: 16px; overflow: hidden; border: 2px solid var(--line); background: #0B1620; touch-action: pan-y; }
 .subway-canvas { display: block; width: 100%; height: 220px; }
+.tile-slot { min-width: 40px; height: 42px; padding: 0 10px; border-radius: 10px; border: 2px dashed var(--accent); background: var(--surface-2); color: var(--fg); font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; display: inline-grid; place-items: center; cursor: pointer; }
+.tile-slot.filled { border-style: solid; background: var(--surface); border-color: var(--accent); }
+.tile-btn { min-width: 42px; height: 44px; padding: 0 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; cursor: pointer; }
+.tile-btn:disabled { opacity: .3; cursor: default; }
+.pair-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 </style>
 </head>
 <body>
@@ -201,6 +207,9 @@ var S = {
   autospeak: true,
   cur: "all",
   subwayBest: 0,
+  anagramBest: 0,
+  matchBest: 0,
+  blankBest: 0,
   sections: [
     { id: "listening", name: "Listening" },
     { id: "reading", name: "Reading" },
@@ -228,6 +237,9 @@ try {
     if (typeof p.autospeak === "boolean") S.autospeak = p.autospeak;
     if (typeof p.cur === "string") S.cur = p.cur;
     if (typeof p.subwayBest === "number") S.subwayBest = p.subwayBest;
+    if (typeof p.anagramBest === "number") S.anagramBest = p.anagramBest;
+    if (typeof p.matchBest === "number") S.matchBest = p.matchBest;
+    if (typeof p.blankBest === "number") S.blankBest = p.blankBest;
     if (Array.isArray(p.sections)) {
       var parsedSecs = p.sections.filter(function (s) { return s && typeof s.id === "string" && typeof s.name === "string" && s.name.trim() !== ""; });
       S.sections.forEach(function (defSec) {
@@ -623,7 +635,8 @@ function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify({
       known: S.known, unknown: S.unknown, autospeak: S.autospeak,
-      cur: S.cur, subwayBest: S.subwayBest, sections: S.sections, words: WORDS
+      cur: S.cur, subwayBest: S.subwayBest, anagramBest: S.anagramBest,
+      matchBest: S.matchBest, blankBest: S.blankBest, sections: S.sections, words: WORDS
     }));
   } catch (e) {}
 }
@@ -1009,11 +1022,11 @@ function renderList(v) {
   v.appendChild(rs);
 }
 
-/* ---------- Multiplayer & Solo Games ---------- */
+/* ---------- Multiplayer & Mini Games ---------- */
 var G = {
   screen: "lobby", // lobby | waiting | playing | finished
-  gameType: "race", // race | cards | buckshot | mafia | subway
-  mafiaMode: "classic", // classic (Oddiy Mafia) | word (So'z Mafiyasi)
+  gameType: "race", // race | cards | buckshot | mafia | subway | anagram | match | blank
+  mafiaMode: "classic", // classic | word
   connMode: "local", // online | local
   role: "host", // host | guest
   myName: "",
@@ -1055,7 +1068,7 @@ var G = {
   bsDoubleActive: false,
   bsPeekedTruth: null,
   bsTargetId: "",
-  // Game 4 (Mafia - Oddiy & So'z Mafiyasi)
+  // Game 4 (Mafia)
   mafiaRound: 1,
   mafiaPhase: "discuss", // discuss | vote | reveal
   mafiaWord: null,
@@ -1063,11 +1076,32 @@ var G = {
   mafiaClues: [],
   mafiaVotes: {},
   mafiaWinner: "",
-  // Game 5 (Subway Surfers 3-Lane + Canvas Animation)
+  // Game 5 (Subway Surfers)
   subRound: 1,
   subMaxRounds: 12,
   subPrompt: null,
-  subFeedback: ""
+  subFeedback: "",
+  // Game 6 (Anagram / Harf yig'ish)
+  anaRound: 1,
+  anaMaxRounds: 10,
+  anaWord: null,
+  anaTiles: [], // [{ch, used}]
+  anaPicked: [], // index in anaTiles
+  anaFeedback: "",
+  // Game 7 (Tezkor Juftlik / Match Pairs)
+  matchRound: 1,
+  matchMaxRounds: 5,
+  matchCards: [], // [{uid, pairId, lang, label, matched}]
+  matchFirstUid: null,
+  matchFeedback: "",
+  // Game 8 (Bo'shliqni to'ldir / Fill Blank)
+  blkRound: 1,
+  blkMaxRounds: 10,
+  blkWord: null,
+  blkMasked: "",
+  blkMissingChar: "",
+  blkOpts: [],
+  blkFeedback: ""
 };
 
 /* Subway Canvas Animation State */
@@ -1590,6 +1624,58 @@ function buildSubwayPrompt(pool) {
   };
 }
 
+function buildAnagramRound(pool) {
+  var candidates = pool.filter(function (w) {
+    var clean = w.en.replace(/[^a-zA-Z]/g, "");
+    return clean.length >= 3 && clean.length <= 14;
+  });
+  var w = shuffle(candidates.length ? candidates : pool)[0];
+  var chars = w.en.split("");
+  var shuffledIndices = shuffle(chars.map(function (_, i) { return i; }));
+  if (chars.length > 1 && shuffledIndices.every(function (v, i) { return v === i; })) {
+    shuffledIndices.reverse();
+  }
+  G.anaWord = w;
+  G.anaTiles = shuffledIndices.map(function (origIdx) {
+    return { ch: chars[origIdx], used: false };
+  });
+  G.anaPicked = [];
+}
+
+function buildMatchRound(pool) {
+  var picked = shuffle(pool).slice(0, Math.min(4, pool.length));
+  var items = [];
+  picked.forEach(function (w, idx) {
+    var pid = "pair_" + idx + "_" + Math.random().toString(36).slice(2, 6);
+    items.push({ uid: pid + "_en", pairId: pid, lang: "EN", label: w.en, matched: false });
+    items.push({ uid: pid + "_uz", pairId: pid, lang: "UZ", label: w.uz.split(/[,;/]+/)[0].trim(), matched: false });
+  });
+  G.matchCards = shuffle(items);
+  G.matchFirstUid = null;
+}
+
+function buildBlankRound(pool) {
+  var candidates = pool.filter(function (w) {
+    return w.en.replace(/[^a-zA-Z]/g, "").length >= 4;
+  });
+  var w = shuffle(candidates.length ? candidates : pool)[0];
+  var arr = w.en.split("");
+  var letterPositions = [];
+  for (var i = 0; i < arr.length; i++) {
+    if (/[a-zA-Z]/.test(arr[i])) letterPositions.push(i);
+  }
+  var pos = letterPositions[Math.floor(Math.random() * letterPositions.length)];
+  var missing = arr[pos];
+  arr[pos] = "_";
+  var alphabet = "abcdefghijklmnopqrstuvwxyz".split("");
+  var distractors = shuffle(alphabet.filter(function (c) { return c !== missing.toLowerCase(); })).slice(0, 3);
+  var opts = shuffle([missing.toLowerCase()].concat(distractors));
+  G.blkWord = w;
+  G.blkMasked = arr.join("");
+  G.blkMissingChar = missing.toLowerCase();
+  G.blkOpts = opts;
+}
+
 function startMultiGame() {
   var pool = wordsBySection(G.secId);
   var needsWordPool = (G.gameType !== "mafia") || (G.mafiaMode === "word");
@@ -1699,6 +1785,27 @@ function startMultiGame() {
     buildSubwayPrompt(pool);
     G.screen = "playing";
     broadcastState();
+    render();
+  } else if (G.gameType === "anagram") {
+    G.anaRound = 1;
+    G.anaFeedback = "";
+    G.turnIdx = 0;
+    buildAnagramRound(pool);
+    G.screen = "playing";
+    render();
+  } else if (G.gameType === "match") {
+    G.matchRound = 1;
+    G.matchFeedback = "";
+    G.turnIdx = 0;
+    buildMatchRound(pool);
+    G.screen = "playing";
+    render();
+  } else if (G.gameType === "blank") {
+    G.blkRound = 1;
+    G.blkFeedback = "";
+    G.turnIdx = 0;
+    buildBlankRound(pool);
+    G.screen = "playing";
     render();
   }
 }
@@ -2037,11 +2144,77 @@ function processSubwayLane(playerId, laneIdx) {
   render();
 }
 
+function advanceTurnOrFinish(maxRoundsKey, roundKey, buildNextFn) {
+  var pool = wordsBySection(G.secId);
+  if (G.players.length === 1) {
+    if (G[roundKey] >= G[maxRoundsKey]) {
+      G.screen = "finished";
+      render();
+      return;
+    }
+    G[roundKey]++;
+    buildNextFn(pool);
+  } else if (G.turnIdx + 1 < G.players.length) {
+    G.turnIdx++;
+    G.localPassReady = false;
+  } else {
+    G.turnIdx = 0;
+    G[roundKey]++;
+    G.localPassReady = false;
+    if (G[roundKey] > G[maxRoundsKey]) {
+      G.screen = "finished";
+      render();
+      return;
+    }
+    buildNextFn(pool);
+  }
+  render();
+}
+
+function checkAnagramAttempt() {
+  if (!G.anaWord) return;
+  var curPlayer = G.players[G.turnIdx] || G.players[0];
+  var formed = G.anaPicked.map(function (tIdx) { return G.anaTiles[tIdx].ch; }).join("");
+  curPlayer.answered++;
+  if (formed.toLowerCase() === G.anaWord.en.toLowerCase()) {
+    curPlayer.combo = (curPlayer.combo || 0) + 1;
+    var pts = 15 + (curPlayer.combo > 1 ? (curPlayer.combo - 1) * 5 : 0);
+    curPlayer.score += pts;
+    if (curPlayer.score > S.anagramBest) { S.anagramBest = curPlayer.score; save(); }
+    G.anaFeedback = curPlayer.name + ": TO'G'RI! «" + G.anaWord.en + "» (+" + pts + " ball)";
+    if (S.autospeak) speak(G.anaWord.en);
+  } else {
+    curPlayer.combo = 0;
+    curPlayer.wrong++;
+    G.anaFeedback = curPlayer.name + ": Xato («" + formed + "»). To'g'ri so'z: «" + G.anaWord.en + "»";
+  }
+  advanceTurnOrFinish("anaMaxRounds", "anaRound", buildAnagramRound);
+}
+
+function checkBlankChoice(ch) {
+  if (!G.blkWord) return;
+  var curPlayer = G.players[G.turnIdx] || G.players[0];
+  curPlayer.answered++;
+  if (ch.toLowerCase() === G.blkMissingChar) {
+    curPlayer.combo = (curPlayer.combo || 0) + 1;
+    var pts = 10 + (curPlayer.combo > 1 ? (curPlayer.combo - 1) * 5 : 0);
+    curPlayer.score += pts;
+    if (curPlayer.score > S.blankBest) { S.blankBest = curPlayer.score; save(); }
+    G.blkFeedback = curPlayer.name + ": TO'G'RI! «" + G.blkWord.en + "» (+" + pts + " ball)";
+    if (S.autospeak) speak(G.blkWord.en);
+  } else {
+    curPlayer.combo = 0;
+    curPlayer.wrong++;
+    G.blkFeedback = curPlayer.name + ": Xato! To'g'ri so'z: «" + G.blkWord.en + "» (" + G.blkWord.uz + ")";
+  }
+  advanceTurnOrFinish("blkMaxRounds", "blkRound", buildBlankRound);
+}
+
 function renderGames(v) {
   stopSubwayAnim();
 
   if (G.screen === "lobby") {
-    var p = el("<div class='panel'><strong>Multiplayer &amp; Yakka O'yinlar</strong><p class='muted' style='margin:0'>1 kishi yakka rekord uchun yoki 2+ o'yinchi bilan so'z boyligi bo'yicha bellashing.</p></div>");
+    var p = el("<div class='panel'><strong>Multiplayer &amp; Yakka O'yinlar</strong><p class='muted' style='margin:0'>8 ta o'yin: 1 kishi rekord uchun yoki 2+ o'yinchi bilan so'z boyligi bo'yicha bellashing.</p></div>");
 
     p.appendChild(el("<div class='muted'>1. O'yin turini tanlang</div>"));
     p.appendChild(chips([
@@ -2049,7 +2222,10 @@ function renderGames(v) {
       ["cards", "2. Karta hujumi"],
       ["buckshot", "3. Buckshot Roulette"],
       ["mafia", "4. Mafia"],
-      ["subway", "5. Subway Surfers"]
+      ["subway", "5. Subway Surfers"],
+      ["anagram", "6. Harf Yig'ish"],
+      ["match", "7. Tezkor Juftlik"],
+      ["blank", "8. Bo'shliqni To'ldir"]
     ], G.gameType, function (gt) {
       G.gameType = gt;
       if (gt === "mafia" && G.connMode === "local" && G.localNames.length < 3) {
@@ -2073,8 +2249,14 @@ function renderGames(v) {
       p.appendChild(el("<p class='muted' style='margin:0'>" + (G.mafiaMode === "classic"
         ? "Oddiy Mafia: har bir ishtirokchiga rol beriladi (Mafiya, Detektiv, Fuqaro). Muhokama qilib, shubhali odamga ovoz berasiz."
         : "So'z Mafiyasi: fuqarolar maxfiy so'zni biladi, Mafiya esa bildirmasdan ishora yozadi. Ovoz berish orqali Mafiyani toping!") + "</p>"));
-    } else {
+    } else if (G.gameType === "subway") {
       p.appendChild(el("<p class='muted' style='margin:0'>1 kishi yoki ko'p kishi: animatsiyali 3 yo'lakli yugurish o'yini! To'g'ri tarjima yo'lagini tanlab ball va kombo yig'ing (Rekord: " + S.subwayBest + " ball).</p>"));
+    } else if (G.gameType === "anagram") {
+      p.appendChild(el("<p class='muted' style='margin:0'>O'zbekcha ma'noga qarab aralash harflardan to'g'ri inglizcha so'zni yig'ing (Rekord: " + S.anagramBest + " ball).</p>"));
+    } else if (G.gameType === "match") {
+      p.appendChild(el("<p class='muted' style='margin:0'>Inglizcha so'zlar va o'zbekcha tarjimalarini tez va xatosiz juftlab toping (Rekord: " + S.matchBest + " ball).</p>"));
+    } else {
+      p.appendChild(el("<p class='muted' style='margin:0'>So'zning tushib qolgan harfini topib, imlo va xotirani mustahkamlang (Rekord: " + S.blankBest + " ball).</p>"));
     }
 
     p.appendChild(el("<div class='muted'>2. Rejimni tanlang</div>"));
@@ -2773,11 +2955,212 @@ function renderGames(v) {
     return;
   }
 
+  if (G.screen === "playing" && G.gameType === "anagram") {
+    var aPlayer = G.players[G.turnIdx] || G.players[0];
+    if (G.connMode === "local" && G.players.length > 1 && !G.localPassReady) {
+      var passA = el("<div class='panel' style='text-align:center'></div>");
+      passA.appendChild(el("<div class='muted'>" + G.anaRound + "-bosqich · Harf Yig'ish</div>"));
+      passA.appendChild(el("<div class='q'>" + aPlayer.name + "</div>"));
+      if (G.anaFeedback) { var af0 = el("<p class='muted' style='margin:0'></p>"); af0.textContent = G.anaFeedback; passA.appendChild(af0); }
+      var aGo = el("<button type='button' class='btn primary'>Men " + aPlayer.name + "man, boshlash!</button>");
+      aGo.addEventListener("click", function () { G.localPassReady = true; render(); });
+      passA.appendChild(aGo);
+      v.appendChild(passA);
+      return;
+    }
+
+    var aTop = el("<div class='row'></div>");
+    G.players.forEach(function (pl) {
+      aTop.appendChild(el("<span class='p-tag" + (pl.id === aPlayer.id ? " active" : "") + "'>" + pl.name + ": " + pl.score + " ball</span>"));
+    });
+    aTop.appendChild(el("<span class='pill good'>Rekord: " + S.anagramBest + "</span>"));
+    v.appendChild(aTop);
+
+    if (!G.anaWord) buildAnagramRound(wordsBySection(G.secId));
+    var aPanel = el("<div class='panel'></div>");
+    aPanel.appendChild(el("<div class='muted'>" + aPlayer.name + " · Bosqich " + G.anaRound + " / " + G.anaMaxRounds + "</div>"));
+    aPanel.appendChild(el("<div class='q' style='font-size:1.5rem'>" + G.anaWord.uz + "</div>"));
+
+    var slotsRow = el("<div class='row'></div>");
+    for (var si = 0; si < G.anaTiles.length; si++) {
+      (function (slotIndex) {
+        var pickedTileIdx = G.anaPicked[slotIndex];
+        var chText = typeof pickedTileIdx === "number" ? G.anaTiles[pickedTileIdx].ch : "_";
+        var sl = el("<button type='button' class='tile-slot" + (typeof pickedTileIdx === "number" ? " filled" : "") + "'></button>");
+        sl.textContent = chText;
+        sl.addEventListener("click", function () {
+          if (typeof pickedTileIdx === "number") {
+            G.anaTiles[pickedTileIdx].used = false;
+            G.anaPicked.splice(slotIndex, 1);
+            render();
+          }
+        });
+        slotsRow.appendChild(sl);
+      })(si);
+    }
+    aPanel.appendChild(slotsRow);
+
+    var bankRow = el("<div class='row'></div>");
+    G.anaTiles.forEach(function (tObj, tIdx) {
+      var tb = el("<button type='button' class='tile-btn'></button>");
+      tb.textContent = tObj.ch;
+      tb.disabled = tObj.used;
+      tb.addEventListener("click", function () {
+        if (tObj.used || G.anaPicked.length >= G.anaTiles.length) return;
+        tObj.used = true;
+        G.anaPicked.push(tIdx);
+        render();
+      });
+      bankRow.appendChild(tb);
+    });
+    aPanel.appendChild(bankRow);
+
+    var aAct = el("<div class='row'></div>");
+    var clrA = el("<button type='button' class='btn'>Tozalash</button>");
+    clrA.addEventListener("click", function () {
+      G.anaTiles.forEach(function (t) { t.used = false; });
+      G.anaPicked = [];
+      render();
+    });
+    var chkA = el("<button type='button' class='btn primary grow'>Tekshirish</button>");
+    chkA.disabled = G.anaPicked.length !== G.anaTiles.length;
+    chkA.addEventListener("click", checkAnagramAttempt);
+    aAct.appendChild(clrA); aAct.appendChild(chkA);
+    aPanel.appendChild(aAct);
+
+    if (G.anaFeedback) { var afb = el("<div class='muted'></div>"); afb.textContent = G.anaFeedback; aPanel.appendChild(afb); }
+    v.appendChild(aPanel);
+    return;
+  }
+
+  if (G.screen === "playing" && G.gameType === "match") {
+    var mchPlayer = G.players[G.turnIdx] || G.players[0];
+    if (G.connMode === "local" && G.players.length > 1 && !G.localPassReady) {
+      var passMch = el("<div class='panel' style='text-align:center'></div>");
+      passMch.appendChild(el("<div class='muted'>" + G.matchRound + "-bosqich · Tezkor Juftlik</div>"));
+      passMch.appendChild(el("<div class='q'>" + mchPlayer.name + "</div>"));
+      if (G.matchFeedback) { var mf0 = el("<p class='muted' style='margin:0'></p>"); mf0.textContent = G.matchFeedback; passMch.appendChild(mf0); }
+      var mchGo = el("<button type='button' class='btn primary'>Men " + mchPlayer.name + "man, boshlash!</button>");
+      mchGo.addEventListener("click", function () { G.localPassReady = true; render(); });
+      passMch.appendChild(mchGo);
+      v.appendChild(passMch);
+      return;
+    }
+
+    var mchTop = el("<div class='row'></div>");
+    G.players.forEach(function (pl) {
+      mchTop.appendChild(el("<span class='p-tag" + (pl.id === mchPlayer.id ? " active" : "") + "'>" + pl.name + ": " + pl.score + " ball</span>"));
+    });
+    mchTop.appendChild(el("<span class='pill good'>Rekord: " + S.matchBest + "</span>"));
+    v.appendChild(mchTop);
+
+    if (!G.matchCards.length) buildMatchRound(wordsBySection(G.secId));
+    var mchPanel = el("<div class='panel'></div>");
+    mchPanel.appendChild(el("<div class='muted'>" + mchPlayer.name + " · Bosqich " + G.matchRound + " / " + G.matchMaxRounds + "</div>"));
+
+    var pairGrid = el("<div class='pair-grid'></div>");
+    G.matchCards.forEach(function (mc) {
+      var isSel = G.matchFirstUid === mc.uid;
+      var cls = "gcard" + (mc.matched ? " matched" : (isSel ? " selected" : ""));
+      var cardB = el("<button type='button' class='" + cls + "'></button>");
+      cardB.innerHTML = "<span class='glang'>" + mc.lang + "</span><div class='gword'></div>";
+      cardB.querySelector(".gword").textContent = mc.label;
+      cardB.disabled = mc.matched;
+      cardB.addEventListener("click", function () {
+        if (mc.matched) return;
+        if (!G.matchFirstUid) {
+          G.matchFirstUid = mc.uid;
+          if (mc.lang === "EN" && S.autospeak) speak(mc.label);
+          render();
+          return;
+        }
+        if (G.matchFirstUid === mc.uid) {
+          G.matchFirstUid = null;
+          render();
+          return;
+        }
+        var firstCard = G.matchCards.filter(function (x) { return x.uid === G.matchFirstUid; })[0];
+        G.matchFirstUid = null;
+        mchPlayer.answered++;
+        if (firstCard && firstCard.pairId === mc.pairId && firstCard.lang !== mc.lang) {
+          firstCard.matched = true;
+          mc.matched = true;
+          mchPlayer.score += 10;
+          if (mchPlayer.score > S.matchBest) { S.matchBest = mchPlayer.score; save(); }
+          G.matchFeedback = "To'g'ri juftlik! (+10 ball)";
+          var allMatched = G.matchCards.every(function (x) { return x.matched; });
+          if (allMatched) {
+            mchPlayer.score += 15;
+            if (mchPlayer.score > S.matchBest) { S.matchBest = mchPlayer.score; save(); }
+            G.matchFeedback = "Barcha juftliklar topildi! (+15 bonus)";
+            advanceTurnOrFinish("matchMaxRounds", "matchRound", buildMatchRound);
+            return;
+          }
+        } else {
+          mchPlayer.wrong++;
+          G.matchFeedback = "Juftlik mos kelmadi. Yana urinib ko'ring!";
+        }
+        render();
+      });
+      pairGrid.appendChild(cardB);
+    });
+    mchPanel.appendChild(pairGrid);
+    if (G.matchFeedback) { var mfb = el("<div class='muted'></div>"); mfb.textContent = G.matchFeedback; mchPanel.appendChild(mfb); }
+    v.appendChild(mchPanel);
+    return;
+  }
+
+  if (G.screen === "playing" && G.gameType === "blank") {
+    var bPlayer = G.players[G.turnIdx] || G.players[0];
+    if (G.connMode === "local" && G.players.length > 1 && !G.localPassReady) {
+      var passBlk = el("<div class='panel' style='text-align:center'></div>");
+      passBlk.appendChild(el("<div class='muted'>" + G.blkRound + "-bosqich · Bo'shliqni To'ldir</div>"));
+      passBlk.appendChild(el("<div class='q'>" + bPlayer.name + "</div>"));
+      if (G.blkFeedback) { var bf0 = el("<p class='muted' style='margin:0'></p>"); bf0.textContent = G.blkFeedback; passBlk.appendChild(bf0); }
+      var blkGo = el("<button type='button' class='btn primary'>Men " + bPlayer.name + "man, boshlash!</button>");
+      blkGo.addEventListener("click", function () { G.localPassReady = true; render(); });
+      passBlk.appendChild(blkGo);
+      v.appendChild(passBlk);
+      return;
+    }
+
+    var blkTop = el("<div class='row'></div>");
+    G.players.forEach(function (pl) {
+      blkTop.appendChild(el("<span class='p-tag" + (pl.id === bPlayer.id ? " active" : "") + "'>" + pl.name + ": " + pl.score + " ball</span>"));
+    });
+    blkTop.appendChild(el("<span class='pill good'>Rekord: " + S.blankBest + "</span>"));
+    v.appendChild(blkTop);
+
+    if (!G.blkWord) buildBlankRound(wordsBySection(G.secId));
+    var blkPanel = el("<div class='panel'></div>");
+    blkPanel.appendChild(el("<div class='muted'>" + bPlayer.name + " · Bosqich " + G.blkRound + " / " + G.blkMaxRounds + "</div>"));
+    blkPanel.appendChild(el("<div class='muted'>Ma'nosi: <strong>" + G.blkWord.uz + "</strong></div>"));
+    blkPanel.appendChild(el("<div class='q' style='letter-spacing:.12em'>" + G.blkMasked + "</div>"));
+
+    var blkOpts = el("<div class='row'></div>");
+    G.blkOpts.forEach(function (ch) {
+      var ob = el("<button type='button' class='btn grow'>" + ch.toUpperCase() + "</button>");
+      ob.addEventListener("click", function () { checkBlankChoice(ch); });
+      blkOpts.appendChild(ob);
+    });
+    blkPanel.appendChild(blkOpts);
+    if (G.blkFeedback) { var bfb = el("<div class='muted'></div>"); bfb.textContent = G.blkFeedback; blkPanel.appendChild(bfb); }
+    v.appendChild(blkPanel);
+    return;
+  }
+
   if (G.screen === "finished") {
     var fp = el("<div class='panel'><div class='score'>O'yin tugadi!</div></div>");
     if (G.gameType === "subway") {
       fp.appendChild(el("<div class='pill good'>Eng yuqori rekord: " + S.subwayBest + " ball</div>"));
+    } else if (G.gameType === "anagram") {
+      fp.appendChild(el("<div class='pill good'>Eng yuqori rekord: " + S.anagramBest + " ball</div>"));
+    } else if (G.gameType === "match") {
+      fp.appendChild(el("<div class='pill good'>Eng yuqori rekord: " + S.matchBest + " ball</div>"));
+    } else if (G.gameType === "blank") {
+      fp.appendChild(el("<div class='pill good'>Eng yuqori rekord: " + S.blankBest + " ball</div>"));
     }
+
     var sorted = G.players.slice().sort(function (a, b) {
       if (G.gameType === "race") {
         if (b.score !== a.score) return b.score - a.score;
