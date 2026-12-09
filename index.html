@@ -149,6 +149,7 @@ select { font: inherit; font-size: 0.875rem; padding: 8px 10px; border-radius: 9
 .tile-btn { min-width: 42px; height: 44px; padding: 0 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; cursor: pointer; }
 .tile-btn:disabled { opacity: .3; cursor: default; }
 .pair-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.chain-chip { padding: 8px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -210,6 +211,8 @@ var S = {
   anagramBest: 0,
   matchBest: 0,
   blankBest: 0,
+  dictBest: 0,
+  chainBest: 0,
   sections: [
     { id: "listening", name: "Listening" },
     { id: "reading", name: "Reading" },
@@ -240,6 +243,8 @@ try {
     if (typeof p.anagramBest === "number") S.anagramBest = p.anagramBest;
     if (typeof p.matchBest === "number") S.matchBest = p.matchBest;
     if (typeof p.blankBest === "number") S.blankBest = p.blankBest;
+    if (typeof p.dictBest === "number") S.dictBest = p.dictBest;
+    if (typeof p.chainBest === "number") S.chainBest = p.chainBest;
     if (Array.isArray(p.sections)) {
       var parsedSecs = p.sections.filter(function (s) { return s && typeof s.id === "string" && typeof s.name === "string" && s.name.trim() !== ""; });
       S.sections.forEach(function (defSec) {
@@ -636,7 +641,9 @@ function save() {
     localStorage.setItem(KEY, JSON.stringify({
       known: S.known, unknown: S.unknown, autospeak: S.autospeak,
       cur: S.cur, subwayBest: S.subwayBest, anagramBest: S.anagramBest,
-      matchBest: S.matchBest, blankBest: S.blankBest, sections: S.sections, words: WORDS
+      matchBest: S.matchBest, blankBest: S.blankBest,
+      dictBest: S.dictBest, chainBest: S.chainBest,
+      sections: S.sections, words: WORDS
     }));
   } catch (e) {}
 }
@@ -1025,7 +1032,7 @@ function renderList(v) {
 /* ---------- Multiplayer & Mini Games ---------- */
 var G = {
   screen: "lobby", // lobby | waiting | playing | finished
-  gameType: "race", // race | cards | buckshot | mafia | subway | anagram | match | blank
+  gameType: "race", // race | cards | buckshot | mafia | subway | anagram | match | blank | dictation | chain
   mafiaMode: "classic", // classic | word
   connMode: "local", // online | local
   role: "host", // host | guest
@@ -1085,13 +1092,13 @@ var G = {
   anaRound: 1,
   anaMaxRounds: 10,
   anaWord: null,
-  anaTiles: [], // [{ch, used}]
-  anaPicked: [], // index in anaTiles
+  anaTiles: [],
+  anaPicked: [],
   anaFeedback: "",
   // Game 7 (Tezkor Juftlik / Match Pairs)
   matchRound: 1,
   matchMaxRounds: 5,
-  matchCards: [], // [{uid, pairId, lang, label, matched}]
+  matchCards: [],
   matchFirstUid: null,
   matchFeedback: "",
   // Game 8 (Bo'shliqni to'ldir / Fill Blank)
@@ -1101,7 +1108,20 @@ var G = {
   blkMasked: "",
   blkMissingChar: "",
   blkOpts: [],
-  blkFeedback: ""
+  blkFeedback: "",
+  // Game 9 (Eshitib Yozish / Dictation)
+  dictRound: 1,
+  dictMaxRounds: 10,
+  dictWord: null,
+  dictOpts: [],
+  dictFeedback: "",
+  // Game 10 (Miya Qasri Ketma-ketligi / Memory Chain)
+  chainRound: 1,
+  chainMaxRounds: 8,
+  chainSeq: [], // array of word objects
+  chainInput: [], // indices into chainSeq
+  chainShowWord: true,
+  chainFeedback: ""
 };
 
 /* Subway Canvas Animation State */
@@ -1676,6 +1696,21 @@ function buildBlankRound(pool) {
   G.blkOpts = opts;
 }
 
+function buildDictRound(pool) {
+  var w = shuffle(pool)[0];
+  var others = shuffle(pool.filter(function (x) { return x.en.toLowerCase() !== w.en.toLowerCase(); })).slice(0, 3);
+  G.dictWord = w;
+  G.dictOpts = shuffle([w].concat(others));
+  if (S.autospeak) setTimeout(function () { if (tab === "games" && G.screen === "playing" && G.gameType === "dictation") speak(w.en); }, 120);
+}
+
+function buildChainRound(pool, roundNum) {
+  var len = Math.min(2 + roundNum, Math.max(3, pool.length));
+  G.chainSeq = shuffle(pool).slice(0, len);
+  G.chainInput = [];
+  G.chainShowWord = true;
+}
+
 function startMultiGame() {
   var pool = wordsBySection(G.secId);
   var needsWordPool = (G.gameType !== "mafia") || (G.mafiaMode === "word");
@@ -1805,6 +1840,20 @@ function startMultiGame() {
     G.blkFeedback = "";
     G.turnIdx = 0;
     buildBlankRound(pool);
+    G.screen = "playing";
+    render();
+  } else if (G.gameType === "dictation") {
+    G.dictRound = 1;
+    G.dictFeedback = "";
+    G.turnIdx = 0;
+    buildDictRound(pool);
+    G.screen = "playing";
+    render();
+  } else if (G.gameType === "chain") {
+    G.chainRound = 1;
+    G.chainFeedback = "";
+    G.turnIdx = 0;
+    buildChainRound(pool, 1);
     G.screen = "playing";
     render();
   }
@@ -2153,7 +2202,7 @@ function advanceTurnOrFinish(maxRoundsKey, roundKey, buildNextFn) {
       return;
     }
     G[roundKey]++;
-    buildNextFn(pool);
+    buildNextFn(pool, G[roundKey]);
   } else if (G.turnIdx + 1 < G.players.length) {
     G.turnIdx++;
     G.localPassReady = false;
@@ -2166,7 +2215,7 @@ function advanceTurnOrFinish(maxRoundsKey, roundKey, buildNextFn) {
       render();
       return;
     }
-    buildNextFn(pool);
+    buildNextFn(pool, G[roundKey]);
   }
   render();
 }
@@ -2210,11 +2259,55 @@ function checkBlankChoice(ch) {
   advanceTurnOrFinish("blkMaxRounds", "blkRound", buildBlankRound);
 }
 
+function checkDictChoice(chosenWord) {
+  if (!G.dictWord) return;
+  var curPlayer = G.players[G.turnIdx] || G.players[0];
+  curPlayer.answered++;
+  if (chosenWord.en.toLowerCase() === G.dictWord.en.toLowerCase()) {
+    curPlayer.combo = (curPlayer.combo || 0) + 1;
+    var pts = 12 + (curPlayer.combo > 1 ? (curPlayer.combo - 1) * 5 : 0);
+    curPlayer.score += pts;
+    if (curPlayer.score > S.dictBest) { S.dictBest = curPlayer.score; save(); }
+    G.dictFeedback = curPlayer.name + ": TO'G'RI! «" + G.dictWord.en + "» — " + G.dictWord.uz + " (+" + pts + " ball)";
+  } else {
+    curPlayer.combo = 0;
+    curPlayer.wrong++;
+    G.dictFeedback = curPlayer.name + ": Xato! Eshitilgan so'z: «" + G.dictWord.en + "» (" + G.dictWord.uz + ")";
+  }
+  advanceTurnOrFinish("dictMaxRounds", "dictRound", buildDictRound);
+}
+
+function pickChainWord(wObj) {
+  var curPlayer = G.players[G.turnIdx] || G.players[0];
+  var expected = G.chainSeq[G.chainInput.length];
+  curPlayer.answered++;
+  if (expected && expected.en.toLowerCase() === wObj.en.toLowerCase()) {
+    G.chainInput.push(wObj);
+    curPlayer.score += 10;
+    if (curPlayer.score > S.chainBest) { S.chainBest = curPlayer.score; save(); }
+    if (G.chainInput.length === G.chainSeq.length) {
+      curPlayer.score += 15;
+      if (curPlayer.score > S.chainBest) { S.chainBest = curPlayer.score; save(); }
+      G.chainFeedback = curPlayer.name + ": Butun ketma-ketlikni to'g'ri eslab qoldingiz! (+25 ball)";
+      advanceTurnOrFinish("chainMaxRounds", "chainRound", buildChainRound);
+      return;
+    }
+    G.chainFeedback = curPlayer.name + ": To'g'ri (" + G.chainInput.length + "/" + G.chainSeq.length + "). Keyingi so'zni tanlang!";
+  } else {
+    curPlayer.wrong++;
+    var orderTxt = G.chainSeq.map(function (x, i) { return (i + 1) + ". " + x.en; }).join(" → ");
+    G.chainFeedback = curPlayer.name + ": Xato! To'g'ri tartib: " + orderTxt;
+    advanceTurnOrFinish("chainMaxRounds", "chainRound", buildChainRound);
+    return;
+  }
+  render();
+}
+
 function renderGames(v) {
   stopSubwayAnim();
 
   if (G.screen === "lobby") {
-    var p = el("<div class='panel'><strong>Multiplayer &amp; Yakka O'yinlar</strong><p class='muted' style='margin:0'>8 ta o'yin: 1 kishi rekord uchun yoki 2+ o'yinchi bilan so'z boyligi bo'yicha bellashing.</p></div>");
+    var p = el("<div class='panel'><strong>Multiplayer &amp; Yakka O'yinlar</strong><p class='muted' style='margin:0'>10 ta o'yin: 1 kishi rekord uchun yoki 2+ o'yinchi bilan so'z boyligi bo'yicha bellashing.</p></div>");
 
     p.appendChild(el("<div class='muted'>1. O'yin turini tanlang</div>"));
     p.appendChild(chips([
@@ -2225,7 +2318,9 @@ function renderGames(v) {
       ["subway", "5. Subway Surfers"],
       ["anagram", "6. Harf Yig'ish"],
       ["match", "7. Tezkor Juftlik"],
-      ["blank", "8. Bo'shliqni To'ldir"]
+      ["blank", "8. Bo'shliqni To'ldir"],
+      ["dictation", "9. Eshitib Yozish"],
+      ["chain", "10. Miya Qasri Zanjiri"]
     ], G.gameType, function (gt) {
       G.gameType = gt;
       if (gt === "mafia" && G.connMode === "local" && G.localNames.length < 3) {
@@ -2255,8 +2350,12 @@ function renderGames(v) {
       p.appendChild(el("<p class='muted' style='margin:0'>O'zbekcha ma'noga qarab aralash harflardan to'g'ri inglizcha so'zni yig'ing (Rekord: " + S.anagramBest + " ball).</p>"));
     } else if (G.gameType === "match") {
       p.appendChild(el("<p class='muted' style='margin:0'>Inglizcha so'zlar va o'zbekcha tarjimalarini tez va xatosiz juftlab toping (Rekord: " + S.matchBest + " ball).</p>"));
-    } else {
+    } else if (G.gameType === "blank") {
       p.appendChild(el("<p class='muted' style='margin:0'>So'zning tushib qolgan harfini topib, imlo va xotirani mustahkamlang (Rekord: " + S.blankBest + " ball).</p>"));
+    } else if (G.gameType === "dictation") {
+      p.appendChild(el("<p class='muted' style='margin:0'>Inglizcha so'zning talaffuzini eshitib, to'g'ri yozilishini toping (Rekord: " + S.dictBest + " ball).</p>"));
+    } else {
+      p.appendChild(el("<p class='muted' style='margin:0'>Miya qasri / ketma-ket xotira mashqi: so'zlarni tartib bilan eslab qolib, ketma-ketlikni to'g'ri bosing (Rekord: " + S.chainBest + " ball).</p>"));
     }
 
     p.appendChild(el("<div class='muted'>2. Rejimni tanlang</div>"));
@@ -3149,6 +3248,112 @@ function renderGames(v) {
     return;
   }
 
+  if (G.screen === "playing" && G.gameType === "dictation") {
+    var dPlayer = G.players[G.turnIdx] || G.players[0];
+    if (G.connMode === "local" && G.players.length > 1 && !G.localPassReady) {
+      var passDict = el("<div class='panel' style='text-align:center'></div>");
+      passDict.appendChild(el("<div class='muted'>" + G.dictRound + "-bosqich · Eshitib Yozish</div>"));
+      passDict.appendChild(el("<div class='q'>" + dPlayer.name + "</div>"));
+      if (G.dictFeedback) { var df0 = el("<p class='muted' style='margin:0'></p>"); df0.textContent = G.dictFeedback; passDict.appendChild(df0); }
+      var dGo = el("<button type='button' class='btn primary'>Men " + dPlayer.name + "man, boshlash!</button>");
+      dGo.addEventListener("click", function () { G.localPassReady = true; render(); });
+      passDict.appendChild(dGo);
+      v.appendChild(passDict);
+      return;
+    }
+
+    var dTop = el("<div class='row'></div>");
+    G.players.forEach(function (pl) {
+      dTop.appendChild(el("<span class='p-tag" + (pl.id === dPlayer.id ? " active" : "") + "'>" + pl.name + ": " + pl.score + " ball</span>"));
+    });
+    dTop.appendChild(el("<span class='pill good'>Rekord: " + S.dictBest + "</span>"));
+    v.appendChild(dTop);
+
+    if (!G.dictWord) buildDictRound(wordsBySection(G.secId));
+    var dPanel = el("<div class='panel'></div>");
+    dPanel.appendChild(el("<div class='muted'>" + dPlayer.name + " · Bosqich " + G.dictRound + " / " + G.dictMaxRounds + "</div>"));
+    var dHead = el("<div class='row'></div>");
+    var playDictBtn = el("<button type='button' class='btn primary'>🔊 So'zni eshitish</button>");
+    playDictBtn.addEventListener("click", function () { speak(G.dictWord.en); });
+    dHead.appendChild(playDictBtn);
+    dHead.appendChild(el("<span class='muted'>Ma'nosi: <strong>" + G.dictWord.uz + "</strong></span>"));
+    dPanel.appendChild(dHead);
+
+    var dOpts = el("<div class='opts'></div>");
+    G.dictOpts.forEach(function (dw) {
+      var ob = el("<button type='button' class='opt'>" + dw.en + "</button>");
+      ob.addEventListener("click", function () { checkDictChoice(dw); });
+      dOpts.appendChild(ob);
+    });
+    dPanel.appendChild(dOpts);
+    if (G.dictFeedback) { var dfb = el("<div class='muted'></div>"); dfb.textContent = G.dictFeedback; dPanel.appendChild(dfb); }
+    v.appendChild(dPanel);
+    return;
+  }
+
+  if (G.screen === "playing" && G.gameType === "chain") {
+    var cPlayer = G.players[G.turnIdx] || G.players[0];
+    if (G.connMode === "local" && G.players.length > 1 && !G.localPassReady) {
+      var passCh = el("<div class='panel' style='text-align:center'></div>");
+      passCh.appendChild(el("<div class='muted'>" + G.chainRound + "-bosqich · Miya Qasri Zanjiri</div>"));
+      passCh.appendChild(el("<div class='q'>" + cPlayer.name + "</div>"));
+      if (G.chainFeedback) { var cf0 = el("<p class='muted' style='margin:0'></p>"); cf0.textContent = G.chainFeedback; passCh.appendChild(cf0); }
+      var cGo = el("<button type='button' class='btn primary'>Men " + cPlayer.name + "man, boshlash!</button>");
+      cGo.addEventListener("click", function () { G.localPassReady = true; render(); });
+      passCh.appendChild(cGo);
+      v.appendChild(passCh);
+      return;
+    }
+
+    var cTop = el("<div class='row'></div>");
+    G.players.forEach(function (pl) {
+      cTop.appendChild(el("<span class='p-tag" + (pl.id === cPlayer.id ? " active" : "") + "'>" + pl.name + ": " + pl.score + " ball</span>"));
+    });
+    cTop.appendChild(el("<span class='pill good'>Rekord: " + S.chainBest + "</span>"));
+    v.appendChild(cTop);
+
+    if (!G.chainSeq.length) buildChainRound(wordsBySection(G.secId), G.chainRound);
+    var cPanel = el("<div class='panel'></div>");
+    cPanel.appendChild(el("<div class='muted'>" + cPlayer.name + " · Bosqich " + G.chainRound + " / " + G.chainMaxRounds + " · " + G.chainSeq.length + " ta so'z</div>"));
+
+    if (G.chainShowWord) {
+      cPanel.appendChild(el("<div class='muted'>Quyidagi so'zlarni tartib bilan yodda saqlang (xayolan joylashtiring):</div>"));
+      var seqRow = el("<div class='row'></div>");
+      G.chainSeq.forEach(function (cw, cIdx) {
+        var cc = el("<div class='chain-chip'></div>");
+        cc.textContent = (cIdx + 1) + ". " + cw.en + " — " + cw.uz.split(/[,;/]+/)[0].trim();
+        seqRow.appendChild(cc);
+      });
+      cPanel.appendChild(seqRow);
+      var hideBtn = el("<button type='button' class='btn primary'>Yodladim, so'zlarni yashirish!</button>");
+      hideBtn.addEventListener("click", function () { G.chainShowWord = false; G.chainInput = []; render(); });
+      cPanel.appendChild(hideBtn);
+    } else {
+      cPanel.appendChild(el("<div><strong>So'zlarni boshidan oxirigacha to'g'ri tartibda bosing (" + G.chainInput.length + " / " + G.chainSeq.length + "):</strong></div>"));
+      if (G.chainInput.length) {
+        var pickedRow = el("<div class='row'></div>");
+        G.chainInput.forEach(function (pw, pi) {
+          pickedRow.appendChild(el("<span class='pill good'>" + (pi + 1) + ". " + pw.en + "</span>"));
+        });
+        cPanel.appendChild(pickedRow);
+      }
+      var choiceOpts = el("<div class='opts'></div>");
+      var remaining = shuffle(G.chainSeq.filter(function (x) {
+        return !G.chainInput.some(function (y) { return y.en === x.en; });
+      }));
+      remaining.forEach(function (rw) {
+        var ob = el("<button type='button' class='opt'>" + rw.en + " <span class='muted'>(" + rw.uz.split(/[,;/]+/)[0].trim() + ")</span></button>");
+        ob.addEventListener("click", function () { pickChainWord(rw); });
+        choiceOpts.appendChild(ob);
+      });
+      cPanel.appendChild(choiceOpts);
+    }
+
+    if (G.chainFeedback) { var cfb = el("<div class='muted'></div>"); cfb.textContent = G.chainFeedback; cPanel.appendChild(cfb); }
+    v.appendChild(cPanel);
+    return;
+  }
+
   if (G.screen === "finished") {
     var fp = el("<div class='panel'><div class='score'>O'yin tugadi!</div></div>");
     if (G.gameType === "subway") {
@@ -3159,6 +3364,10 @@ function renderGames(v) {
       fp.appendChild(el("<div class='pill good'>Eng yuqori rekord: " + S.matchBest + " ball</div>"));
     } else if (G.gameType === "blank") {
       fp.appendChild(el("<div class='pill good'>Eng yuqori rekord: " + S.blankBest + " ball</div>"));
+    } else if (G.gameType === "dictation") {
+      fp.appendChild(el("<div class='pill good'>Eng yuqori rekord: " + S.dictBest + " ball</div>"));
+    } else if (G.gameType === "chain") {
+      fp.appendChild(el("<div class='pill good'>Eng yuqori rekord: " + S.chainBest + " ball</div>"));
     }
 
     var sorted = G.players.slice().sort(function (a, b) {
