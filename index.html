@@ -208,7 +208,7 @@ var S = {
   known: [],
   unknown: [],
   autospeak: true,
-  cur: "all",
+  cur: "trends",
   subwayBest: 0,
   anagramBest: 0,
   matchBest: 0,
@@ -223,7 +223,8 @@ var S = {
     { id: "rt2p1", name: "Reading test 2 passage 1" },
     { id: "rt2p2", name: "Reading test 2 passage 2" },
     { id: "lt3s1", name: "Listening test 3 section 1" },
-    { id: "lt3s2", name: "Listening test 3 section 2" }
+    { id: "lt3s2", name: "Listening test 3 section 2" },
+    { id: "trends", name: "Making the Most of Trends" }
   ]
 };
 var WORDS = [];
@@ -605,7 +606,86 @@ var LT3S2_WORDS = [
   ["setbacks", "muvaffaqiyatsizliklar, to'siqlar, orqaga ketishlar"]
 ];
 
-var SEED_STAMP = 1765200000000;
+var TRENDS_WORDS = [
+  ["aspirations", "intilishlar"],
+  ["peripheral", "ikkinchi darajali / chekka"],
+  ["core", "asosiy / eng muhim"],
+  ["innovation strategies", "innovatsion strategiyalar"],
+  ["adopt", "qabul qilmoq / qo'llamoq"],
+  ["wait-and-see approach", "«kutib ko'rish» yondashuvi"],
+  ["spur", "undamoq / turtki bermoq"],
+  ["engender", "tug'dirmoq / yuzaga keltirmoq"],
+  ["value propositions", "qiymat takliflari"],
+  ["exploiting", "foydalanish / ishga solish"],
+  ["retains", "saqlab qoladi"],
+  ["attributes", "xususiyatlar / sifatlar"],
+  ["existing", "mavjud"],
+  ["desires", "istaklar"],
+  ["unleashed", "yuzaga chiqarilgan / qo'zg'atilgan"],
+  ["downturn", "pasayish / tanazzul"],
+  ["opulence", "boylik / hashamat"],
+  ["initiated", "boshladi / tashabbus ko'rsatdi"],
+  ["revealed", "oshkor qildi / ko'rsatdi"],
+  ["youthful", "yoshlarcha / navqiron"],
+  ["avert", "oldini olmoq / bartaraf etmoq"],
+  ["recession", "iqtisodiy tanazzul"],
+  ["mindset", "dunyoqarash / tafakkur tarzi"],
+  ["renewal", "yangilanish"],
+  ["retailers", "chakana sotuvchilar"],
+  ["tangible", "aniq / sezilarli"],
+  ["accumulate", "to'plamoq / jamg'armoq"],
+  ["reusing", "qayta ishlatish"],
+  ["redeemed", "almashtirilishi mumkin / qaytarib olinadigan"],
+  ["retail", "chakana savdo"],
+  ["augmented", "kengaytirdi / boyitdi"],
+  ["innovations", "yangiliklar / innovatsiyalar"],
+  ["streak", "chiziq / yo'nalish"],
+  ["radical", "tub / keskin"],
+  ["transcend", "ustun kelmoq / chegaradan chiqmoq"],
+  ["entails", "o'z ichiga oladi / talab qiladi"],
+  ["entirely", "butunlay / tamomila"],
+  ["seemingly", "ko'rinishidan / go'yo"],
+  ["worthwhile", "arziydigan / foydali"],
+  ["integrate", "birlashtirmoq"],
+  ["wireless", "simsiz"],
+  ["amateur", "havaskor"],
+  ["kit", "to'plam / jihoz"],
+  ["interface", "interfeys"],
+  ["apparel", "kiyim-kechak"],
+  ["engagement", "jalb qilish / aloqa"],
+  ["reaffirm", "qayta tasdiqlamoq / mustahkamlamoq"],
+  ["temporarily", "vaqtincha"],
+  ["undesirable", "nomaqbul / istalmagan"],
+  ["accomplished", "amalga oshirdi / erishdi"],
+  ["counteracted", "qarshi ta'sir ko'rsatdi / bartaraf etdi"],
+  ["handheld", "qo'lda ushlab turiladigan"],
+  ["component", "tarkibiy qism"],
+  ["pedometer", "qadam o'lchagich"],
+  ["obesity", "semizlik"],
+  ["perspective", "nuqtayi nazar / qarash"],
+  ["determine", "aniqlamoq"],
+  ["pursue", "amalga oshirmoq / davom ettirmoq"],
+  ["reinvigorate", "qayta jonlantirmoq"],
+  ["reveals", "ko'rsatadi / oshkor qiladi"],
+  ["disparity", "tafovut / nomutanosiblik"],
+  ["clash", "to'qnash kelmoq / zid kelmoq"],
+  ["counteract", "qarshi kurashmoq / bartaraf etmoq"],
+  ["expect", "kutmoq / umid qilmoq"],
+  ["misinterpret", "noto'g'ri talqin qilmoq"],
+  ["unaware", "bexabar / xabardor emas"],
+  ["safeguard", "himoya qilmoq / asramoq"],
+  ["reputation", "obro'"],
+  ["manufacturer", "ishlab chiqaruvchi"],
+  ["modify", "o'zgartirmoq"],
+  ["require", "talab qilmoq"],
+  ["eco-conscious clientele", "ekologiyaga e'tiborli mijozlar"],
+  ["awareness", "xabardorlik"],
+  ["initiative", "tashabbus"],
+  ["obvious", "aniq / yaqqol"],
+  ["appealed", "jozibador tuyuldi / jalb qildi"]
+];
+
+var SEED_STAMP = 1765300000000;
 function upsertSectionWords(list, secId, isRecent) {
   list.forEach(function (w, i) {
     var k = w[0].toLowerCase();
@@ -617,7 +697,7 @@ function upsertSectionWords(list, secId, isRecent) {
     if (ex) {
       ex.en = w[0];
       ex.uz = w[1];
-      if (!ex.sec || ex.sec === "reading") ex.sec = secId;
+      if (!ex.sec || ex.sec === "reading" || isRecent) ex.sec = secId;
       if (isRecent && (!ex.addedAt || ex.addedAt < ts)) ex.addedAt = ts;
     } else {
       WORDS.push({ en: w[0], uz: w[1], sec: secId, addedAt: ts });
@@ -630,7 +710,8 @@ upsertSectionWords(LT2S4_WORDS, "lt2s4", false);
 upsertSectionWords(RT2P1_WORDS, "rt2p1", false);
 upsertSectionWords(RT2P2_WORDS, "rt2p2", false);
 upsertSectionWords(LT3S1_WORDS, "lt3s1", false);
-upsertSectionWords(LT3S2_WORDS, "lt3s2", true);
+upsertSectionWords(LT3S2_WORDS, "lt3s2", false);
+upsertSectionWords(TRENDS_WORDS, "trends", true);
 
 WORDS.forEach(function (w) {
   if (w.sec && !secById(w.sec)) w.sec = "";
@@ -692,7 +773,7 @@ var cardsSrc = "all", deck = [], idx = 0, flipped = false;
 var testDir = "en2uz", testSrc = "all", test = null;
 var listFilter = "all", query = "", searchField = "all";
 var addMsg = "", addDraft = "", secMsg = "", newSecDraft = "", newSecOpen = false;
-var addSec = S.cur !== "all" ? S.cur : (secById("lt3s2") ? "lt3s2" : (secById("reading") ? "reading" : (S.sections[0] ? S.sections[0].id : "")));
+var addSec = S.cur !== "all" ? S.cur : (secById("trends") ? "trends" : (secById("reading") ? "reading" : (S.sections[0] ? S.sections[0].id : "")));
 
 function resetStudy() { deck = []; idx = 0; cardsSrc = "all"; flipped = false; test = null; }
 function sourceWords(src) {
@@ -1096,7 +1177,7 @@ var G = {
   myId: "p_" + Math.random().toString(36).slice(2, 8),
   roomCode: "",
   joinCode: "",
-  secId: "all",
+  secId: "trends",
   minutes: 5,
   cardsPerPlayer: 5,
   cardLang: "random", // en | uz | random
